@@ -1019,6 +1019,35 @@ class SphWorkflowTests(unittest.TestCase):
             paragraph_texts,
         )
 
+    def test_sph_pdf_keeps_closing_and_approval_together_and_uses_page_one_when_it_fits(self):
+        self.database.row.update({
+            "offerDetails": json.dumps([
+                {"id": item_id, "checked": False, "text": None}
+                for item_id in main.SPH_OFFER_DETAIL_IDS
+            ]),
+            "reethauObligations": "",
+            "customerObligations": "",
+            "otherTerms": "",
+        })
+
+        def page_count():
+            proposal = main._sph_proposal_json(self.database.row)
+            response = main._sph_generate_proposal_pdf(proposal)
+
+            async def read_response():
+                return b"".join([chunk async for chunk in response.body_iterator])
+
+            content = asyncio.run(read_response())
+            return len(re.findall(rb"/Type\s*/Page\b", content))
+
+        self.assertEqual(page_count(), 1)
+
+        self.database.row["customerObligations"] = "\n".join(
+            f"Ketentuan pelanggan {index}: " + ("rincian tambahan " * 20)
+            for index in range(30)
+        )
+        self.assertGreaterEqual(page_count(), 2)
+
     def test_sph_pdf_shows_only_the_selected_volume_unit(self):
         from reportlab.platypus import Table as ReportLabTable
 

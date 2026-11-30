@@ -3069,7 +3069,7 @@ def _sph_generate_proposal_pdf(proposal, inline=False):
         from reportlab.lib.utils import ImageReader
         from reportlab.pdfbase.pdfmetrics import stringWidth
         from reportlab.platypus import (
-            PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+            KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
         )
     except ImportError as exc:
         raise HTTPException(status_code=503, detail="Generator PDF SPH belum tersedia.") from exc
@@ -3319,59 +3319,60 @@ def _sph_generate_proposal_pdf(proposal, inline=False):
             ]
             if other_section_text else []
         ),
-        PageBreak(),
-        Spacer(1, 16 * mm),
-        Paragraph(
-            "Demikian surat penawaran harga Compressed Natural Gas (CNG) ini yang "
-            "dapat kami sampaikan. Atas perhatian dan kerja sama Anda, kami ucapkan "
-            "terima kasih.",
-            styles["SphBody"],
-        ),
-        Spacer(1, 8 * mm),
-        Table(
-            [[
-                [
-                    Paragraph("Hormat kami,<br/><b>PT Reethau Cipta Energi</b>", styles["SphBody"]),
-                    Spacer(1, 26 * mm),
-                    Paragraph(
-                        "<u><b>Sahrul Astrurrachman</b></u><br/>"
-                        "<i>Commercial &amp; Marketing Head</i>",
-                        styles["SphBody"],
-                    ),
-                ],
-                Table(
+        KeepTogether([
+            Spacer(1, 16 * mm),
+            Paragraph(
+                "Demikian surat penawaran harga Compressed Natural Gas (CNG) ini yang "
+                "dapat kami sampaikan. Atas perhatian dan kerja sama Anda, kami ucapkan "
+                "terima kasih.",
+                styles["SphBody"],
+            ),
+            Spacer(1, 8 * mm),
+            Table(
+                [[
                     [
-                        [Paragraph("Approval Penawaran", styles["SphApprovalHeader"])],
-                        [Paragraph(
-                            safe(proposal["customerName"]),
-                            styles["SphApprovalHeader"],
-                        )],
-                        [""],
-                        [Paragraph("Direktur/Manajer", styles["SphApprovalText"])],
+                        Paragraph("Hormat kami,<br/><b>PT Reethau Cipta Energi</b>", styles["SphBody"]),
+                        Spacer(1, 26 * mm),
+                        Paragraph(
+                            "<u><b>Sahrul Astrurrachman</b></u><br/>"
+                            "<i>Commercial &amp; Marketing Head</i>",
+                            styles["SphBody"],
+                        ),
                     ],
-                    colWidths=[52 * mm],
-                    rowHeights=[8 * mm, 8 * mm, 18 * mm, 8 * mm],
-                    style=TableStyle([
-                        ("BOX", (0, 0), (-1, -1), .5, colors.black),
-                        ("LINEBELOW", (0, 0), (-1, 0), .5, colors.black),
-                        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 2),
-                        ("RIGHTPADDING", (0, 0), (-1, -1), 2),
-                        ("TOPPADDING", (0, 0), (-1, -1), 0),
-                        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-                    ]),
-                ),
-            ]],
-            colWidths=[document.width - 57 * mm, 52 * mm],
-            hAlign="LEFT",
-            style=TableStyle([
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-                ("TOPPADDING", (0, 0), (-1, -1), 0),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-            ]),
-        ),
+                    Table(
+                        [
+                            [Paragraph("Approval Penawaran", styles["SphApprovalHeader"])],
+                            [Paragraph(
+                                safe(proposal["customerName"]),
+                                styles["SphApprovalHeader"],
+                            )],
+                            [""],
+                            [Paragraph("Direktur/Manajer", styles["SphApprovalText"])],
+                        ],
+                        colWidths=[52 * mm],
+                        rowHeights=[8 * mm, 8 * mm, 18 * mm, 8 * mm],
+                        style=TableStyle([
+                            ("BOX", (0, 0), (-1, -1), .5, colors.black),
+                            ("LINEBELOW", (0, 0), (-1, 0), .5, colors.black),
+                            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                            ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                            ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+                            ("TOPPADDING", (0, 0), (-1, -1), 0),
+                            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                        ]),
+                    ),
+                ]],
+                colWidths=[document.width - 57 * mm, 52 * mm],
+                hAlign="LEFT",
+                style=TableStyle([
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                    ("TOPPADDING", (0, 0), (-1, -1), 0),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                ]),
+            ),
+        ]),
     ])
     is_draft = proposal["status"] == "draft"
 
