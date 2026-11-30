@@ -23,6 +23,29 @@ const formatAveragePrice = (value) =>
 const formatPercent = (value) =>
     `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(Number(value ?? 0))}%`;
 
+function prognosisForRegion(rows, regionKey) {
+    const regionRows = rows.filter((row) => (
+        String(row.region || '').trim().toUpperCase().replace(/_/g, ' ').replace(/\s+/g, ' ') === regionKey
+        && row.has_valid_price
+        && Number(row.sm3) > 0
+    ));
+    const includedRows = regionRows.filter((row) => row.include_in_summary !== false);
+    const calculationRows = includedRows.length > 0 ? includedRows : regionRows;
+    const totals = calculationRows.reduce((result, row) => ({
+        sm3: result.sm3 + Number(row.sm3),
+        rupiah: result.rupiah + Number(row.rupiah),
+    }), { sm3: 0, rupiah: 0 });
+
+    return totals.sm3 > 0 ? totals.rupiah / totals.sm3 : null;
+}
+
+function prognosisFromRegionalSummary(regions, regionKey) {
+    const region = regions.find((row) => (
+        String(row.region || '').trim().toUpperCase().replace(/_/g, ' ').replace(/\s+/g, ' ') === regionKey
+    ));
+    return region?.average_price_rp_sm3 ?? null;
+}
+
 const kpiIcons = {
     target: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" /></>,
     order: <><path d="M7 4h8l4 4v12H7z" /><path d="M15 4v5h4M10 13h6m-6 3h6" /></>,
@@ -235,6 +258,19 @@ export default function HomePage() {
                 && Number(row.sm3_per_mmbtu) > 0
                 && (Number(row.exchange_rate) > 0 || Number(row.rupiah_multiplier) > 0)) ?? [];
     const validPriceCount = priceReport?.valid_price_count ?? validPriceRows.length;
+    const regionalPricePrognoses = [
+        { key: 'JAWA BARAT', label: 'Jawa Barat' },
+        { key: 'JAWA TENGAH', label: 'Jawa Tengah' },
+        { key: 'JAWA TIMUR', label: 'Jawa Timur' },
+    ].map((region) => ({
+        ...region,
+        value: priceReport?.rows?.length
+            ? prognosisForRegion(priceReport.rows, region.key)
+            : prognosisFromRegionalSummary(priceReport?.regions ?? [], region.key),
+    }));
+    const hasRegionalPricePrognoses = regionalPricePrognoses.some(
+        ({ value }) => value != null && Number.isFinite(Number(value)),
+    );
     const volumeComparison = useMemo(() => {
         const operatorTotals = summary?.month_summary?.operators ?? {};
         return {
@@ -310,11 +346,23 @@ export default function HomePage() {
                         {canViewHomeAverage && (
                             <article className="home-subpanel home-average-panel">
                                 <h3><SectionIcon name="price" />Average Price periode terpilih</h3>
-                                <Message loading={loading} error={errors.price} empty={validPriceCount === 0 ? 'Data harga/kurs belum cukup untuk menghitung Average Price.' : ''}>
-                                    <div className="home-year-summary home-price-summary">
-                                        <div><small>Average Rp/Sm³</small><strong>{formatAveragePrice(priceReport?.totals?.average_price_rp_sm3)}</strong></div>
-                                        <div><small>Total MMBTU</small><strong>{formatNumber(priceReport?.totals?.mmbtu)}</strong></div>
-                                    </div>
+                                <Message loading={loading} error={errors.price} empty={validPriceCount === 0 && !hasRegionalPricePrognoses ? 'Data harga/kurs belum cukup untuk menghitung Average Price.' : ''}>
+                                    <>
+                                        <div className="home-year-summary home-price-summary">
+                                            <div><small>Average Rp/Sm³</small><strong>{validPriceCount > 0 ? formatAveragePrice(priceReport?.totals?.average_price_rp_sm3) : '—'}</strong></div>
+                                            <div><small>Total MMBTU</small><strong>{validPriceCount > 0 ? formatNumber(priceReport?.totals?.mmbtu) : '—'}</strong></div>
+                                        </div>
+                                        {hasRegionalPricePrognoses && (
+                                            <div className="home-regional-price-prognoses" role="group" aria-label="Prognosa Average Price per wilayah">
+                                                {regionalPricePrognoses.map(({ key, label, value }) => (
+                                                    <article className="home-regional-price-kpi" key={key}>
+                                                        <small>{label}</small>
+                                                        <strong>{value == null ? '—' : formatAveragePrice(value)}</strong>
+                                                    </article>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </>
                                 </Message>
                             </article>
                         )}

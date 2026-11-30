@@ -393,9 +393,14 @@ class MonthlyRangeTests(unittest.TestCase):
 
         self.assertEqual(result["rows"], [])
         self.assertEqual(result["valid_price_count"], 1)
+        expected_average = result["totals"]["rupiah"] / result["totals"]["sm3"]
+        self.assertAlmostEqual(
+            result["regions"][0]["average_price_rp_sm3"],
+            expected_average,
+        )
         self.assertAlmostEqual(
             result["totals"]["average_price_rp_sm3"],
-            result["totals"]["rupiah"] / result["totals"]["sm3"],
+            expected_average,
         )
 
     def test_legacy_division_session_only_receives_public_aggregate(self):

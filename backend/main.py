@@ -8499,13 +8499,35 @@ def monthly_average_price_range(request: Request, start_date: str, end_date: str
             region = row["region"] or "Belum ditentukan"
             regional = region_totals.setdefault(
                 region,
-                {"region": region, "so_sm3": 0.0, "actual_sm3": 0.0},
+                {
+                    "region": region,
+                    "so_sm3": 0.0,
+                    "actual_sm3": 0.0,
+                    "included_sm3": 0.0,
+                    "included_rupiah": 0.0,
+                    "valid_sm3": 0.0,
+                    "valid_rupiah": 0.0,
+                },
             )
             regional["so_sm3"] += row["so_sm3"]
             regional["actual_sm3"] += row["actual_sm3"]
+            if row["has_valid_price"] and row["sm3"] > 0:
+                regional["valid_sm3"] += row["sm3"]
+                regional["valid_rupiah"] += row["rupiah"]
+                if row["include_in_summary"]:
+                    regional["included_sm3"] += row["sm3"]
+                    regional["included_rupiah"] += row["rupiah"]
             valid_price_count += int(
                 row["has_valid_price"] and row["include_in_summary"]
             )
+        for regional in region_totals.values():
+            included_sm3 = regional.pop("included_sm3")
+            included_rupiah = regional.pop("included_rupiah")
+            valid_sm3 = regional.pop("valid_sm3")
+            valid_rupiah = regional.pop("valid_rupiah")
+            sm3 = included_sm3 if included_sm3 > 0 else valid_sm3
+            rupiah = included_rupiah if included_sm3 > 0 else valid_rupiah
+            regional["average_price_rp_sm3"] = rupiah / sm3 if sm3 else None
         return {
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
