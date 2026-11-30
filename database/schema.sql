@@ -188,6 +188,8 @@ CREATE TABLE IF NOT EXISTS sph_proposals (
     proposal_date DATE NOT NULL,
     volume_min DECIMAL(16,2) NOT NULL,
     volume_max DECIMAL(16,2) NOT NULL,
+    volume_min_sm3 DECIMAL(16,2) NULL,
+    volume_max_sm3 DECIMAL(16,2) NULL,
     price_usd DECIMAL(12,2) NOT NULL,
     status VARCHAR(24) NOT NULL,
     version INT NOT NULL DEFAULT 0,

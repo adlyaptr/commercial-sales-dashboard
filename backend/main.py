@@ -2306,6 +2306,24 @@ def _sph_parse_term_checklist(value):
     return parsed_lines
 
 
+def _sph_standard_other_section_text(value):
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    try:
+        items = json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
+    if isinstance(items, list) and all(
+        isinstance(item, dict)
+        and isinstance(item.get("label"), str)
+        and isinstance(item.get("checked"), bool)
+        for item in items
+    ):
+        return ""
+    return raw
+
+
 def _sph_validate_offer_details(value):
     raw = _sph_text(value, "Detail Penawaran", 20000)
     if not raw:
@@ -2349,6 +2367,31 @@ def _sph_validate_offer_details(value):
             "text": text,
         })
     return json.dumps(normalized, ensure_ascii=False)
+
+
+def _sph_optional_sm3_volume(value, label):
+    if value in (None, ""):
+        return None
+    try:
+        if isinstance(value, bool):
+            raise InvalidOperation
+        volume = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{label} harus berupa angka yang valid.",
+        ) from exc
+    if (
+        not volume.is_finite()
+        or volume <= 0
+        or volume.normalize().as_tuple().exponent < -2
+        or volume > Decimal("99999999999999.99")
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{label} harus lebih dari 0 dan maksimal 2 angka desimal.",
+        )
+    return volume
 
 
 def _sph_offer_detail_lines(proposal):
@@ -2435,6 +2478,24 @@ def _sph_validate_proposal(payload):
         payload.get("startDate"),
         payload.get("endDate"),
     )
+    volume_min_sm3 = _sph_optional_sm3_volume(
+        payload.get("volumeMinSm3"),
+        "Vol Min/Sm³",
+    )
+    volume_max_sm3 = _sph_optional_sm3_volume(
+        payload.get("volumeMaxSm3"),
+        "Vol Max/Sm³",
+    )
+    if (volume_min_sm3 is None) != (volume_max_sm3 is None):
+        raise HTTPException(
+            status_code=400,
+            detail="Isi kedua nilai Vol Min/Sm³ dan Vol Max/Sm³, atau kosongkan keduanya.",
+        )
+    if volume_min_sm3 is not None and volume_max_sm3 < volume_min_sm3:
+        raise HTTPException(
+            status_code=400,
+            detail="Vol Max/Sm³ tidak boleh lebih kecil dari Vol Min/Sm³.",
+        )
     return {
         "proposal_number": proposal_number,
         "template_key": template_key,
@@ -2445,6 +2506,8 @@ def _sph_validate_proposal(payload):
         "proposal_date": proposal_date,
         "volume_min": volume_min,
         "volume_max": volume_max,
+        "volume_min_sm3": volume_min_sm3,
+        "volume_max_sm3": volume_max_sm3,
         "price_usd": price_usd,
         "top_percent": top_percent,
         "guarantee": guarantee,
@@ -2483,6 +2546,7 @@ def _sph_proposal_row(con, proposal_id):
         "c.customer_name AS customerName,c.address_line1 AS addressLine1,"
         "c.address_line2 AS addressLine2,p.proposal_date AS proposalDate,"
         "p.volume_min AS volumeMin,p.volume_max AS volumeMax,p.price_usd AS priceUsd,"
+        "p.volume_min_sm3 AS volumeMinSm3,p.volume_max_sm3 AS volumeMaxSm3,"
         "p.status,p.version,p.top_percent AS topPercent,p.guarantee,p.due_day AS dueDay,"
         "p.exchange_clause AS exchangeClause,"
         "p.contract_duration_value AS contractDuration,"
@@ -2525,7 +2589,10 @@ def _sph_proposal_json(row):
             result[key] = result[key].isoformat()
     if result["updatedAt"] is not None:
         result["updatedAt"] = result["updatedAt"].isoformat()
-    for key in ("volumeMin", "volumeMax", "priceUsd", "topPercent", "actualVolume"):
+    for key in (
+        "volumeMin", "volumeMax", "volumeMinSm3", "volumeMaxSm3",
+        "priceUsd", "topPercent", "actualVolume",
+    ):
         if result[key] is not None:
             result[key] = float(result[key])
     return _sph_add_contract_metadata(result)
@@ -2634,9 +2701,9 @@ async def sph_create_proposal(request: Request):
                 "duration_details,attention_to,supply_pattern,delivery_point,start_date,end_date,volume_details,"
                 "price_details,payment_terms,advantages,other_terms,preparation,"
                 "reethau_obligations,customer_obligations,template_key,approvals,"
-                "created_by,updated_at,offer_details) "
+                "created_by,updated_at,offer_details,volume_min_sm3,volume_max_sm3) "
                 "VALUES(%s,%s,%s,%s,%s,%s,'draft',0,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,"
-                "%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'[]',%s,%s,%s)",
+                "%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'[]',%s,%s,%s,%s,%s)",
                 (
                     proposal["proposal_number"], proposal["customer_key"], proposal["proposal_date"],
                     proposal["volume_min"], proposal["volume_max"], proposal["price_usd"],
@@ -2656,6 +2723,7 @@ async def sph_create_proposal(request: Request):
                     proposal["reethau_obligations"], proposal["customer_obligations"],
                     proposal["template_key"], request.session["username"], now,
                     proposal["offer_details"],
+                    proposal["volume_min_sm3"], proposal["volume_max_sm3"],
                 ),
             )
         except pymysql.err.IntegrityError as exc:
@@ -2705,7 +2773,8 @@ async def sph_update_proposal(proposal_id: int, request: Request):
                 "payment_terms=%s,advantages=%s,other_terms=%s,preparation=%s,"
                 "reethau_obligations=%s,"
                 "customer_obligations=%s,template_key=%s,version=version+%s,approvals='[]',"
-                "approved_at=NULL,sent_date=NULL,updated_at=%s,offer_details=%s "
+                "approved_at=NULL,sent_date=NULL,updated_at=%s,offer_details=%s,"
+                "volume_min_sm3=%s,volume_max_sm3=%s "
                 "WHERE id=%s AND status <> 'active'",
                 (
                     proposal["proposal_number"], proposal["customer_key"], proposal["proposal_date"],
@@ -2725,7 +2794,8 @@ async def sph_update_proposal(proposal_id: int, request: Request):
                     proposal["other_terms"], proposal["preparation"],
                     proposal["reethau_obligations"], proposal["customer_obligations"],
                     proposal["template_key"], int(was_submitted), now,
-                    proposal["offer_details"], proposal_id,
+                    proposal["offer_details"], proposal["volume_min_sm3"],
+                    proposal["volume_max_sm3"], proposal_id,
                 ),
             )
         except pymysql.err.IntegrityError as exc:
@@ -3060,10 +3130,13 @@ def _sph_generate_proposal_pdf(proposal, inline=False):
 
     def obligation_lines(value, section):
         lines = [line.strip() for line in str(value or "").splitlines() if line.strip()]
+        lines = [line for line in lines if line != "Lainnya:"]
+        if not lines:
+            return []
         return [
             numbered_item(index, line, section)
             for index, line in enumerate(lines, start=1)
-        ] or [Paragraph("-", styles["SphBody"])]
+        ]
 
     proposal_date = date.fromisoformat(proposal["proposalDate"])
     weekdays = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
@@ -3086,7 +3159,19 @@ def _sph_generate_proposal_pdf(proposal, inline=False):
 
     volume_min = format_volume(proposal["volumeMin"])
     volume_max = format_volume(proposal["volumeMax"])
+    volume_min_sm3 = (
+        format_volume(proposal["volumeMinSm3"])
+        if proposal.get("volumeMinSm3") is not None else ""
+    )
+    volume_max_sm3 = (
+        format_volume(proposal["volumeMaxSm3"])
+        if proposal.get("volumeMaxSm3") is not None else ""
+    )
     price = f"{proposal['priceUsd']:.2f}"
+    offer_detail_lines = _sph_offer_detail_lines(proposal)
+    reethau_obligation_lines = obligation_lines(proposal["reethauObligations"], "C")
+    customer_obligation_lines = obligation_lines(proposal["customerObligations"], "D")
+    other_section_text = _sph_standard_other_section_text(proposal.get("otherTerms"))
     story = [
         Table(
             [
@@ -3156,16 +3241,18 @@ def _sph_generate_proposal_pdf(proposal, inline=False):
     ]
     rows = [
         [
-            Paragraph("Volume Min<br/>(MMBTU)", styles["SphTableHeader"]),
-            Paragraph("Volume Max<br/>(MMBTU)", styles["SphTableHeader"]),
+            Paragraph("Vol Min<br/>(MMBTU)", styles["SphTableHeader"]),
+            Paragraph("Vol Max<br/>(MMBTU)", styles["SphTableHeader"]),
+            Paragraph("Vol Min<br/>(Sm³)", styles["SphTableHeader"]),
+            Paragraph("Vol Max<br/>(Sm³)", styles["SphTableHeader"]),
             Paragraph("USD/MMBTU", styles["SphTableHeader"]),
         ],
-        [volume_min, volume_max, price],
+        [volume_min, volume_max, volume_min_sm3, volume_max_sm3, price],
     ]
-    offer_table_width = 110 * mm
+    offer_table_width = 150 * mm
     table = Table(
         rows,
-        colWidths=[offer_table_width / 3] * 3,
+        colWidths=[offer_table_width / 5] * 5,
         repeatRows=1,
         hAlign="CENTER",
     )
@@ -3185,20 +3272,31 @@ def _sph_generate_proposal_pdf(proposal, inline=False):
     story.extend([
         Spacer(1, 2 * mm),
         table,
-        Paragraph("B. Detail Penawaran", styles["SphSection"]),
+        *(
+            [Paragraph("B. Detail Penawaran", styles["SphSection"])]
+            if offer_detail_lines else []
+        ),
         *[
             numbered_item(index, text)
-            for index, text in enumerate(
-                _sph_offer_detail_lines(proposal),
-                start=1,
-            )
+            for index, text in enumerate(offer_detail_lines, start=1)
         ],
-        Paragraph("C. Kewajiban PT Reethau Cipta Energi", styles["SphSection"]),
-        *obligation_lines(proposal["reethauObligations"], "C"),
-        Paragraph("D. Kewajiban Customer", styles["SphSection"]),
-        *obligation_lines(proposal["customerObligations"], "D"),
-        Paragraph("E. Lain-lain", styles["SphSection"]),
-        Paragraph("Draft Perjanjian Jual Beli Gas akan diberikan secara terpisah.", styles["SphIndented"]),
+        *(
+            [Paragraph("C. Kewajiban PT Reethau Cipta Energi", styles["SphSection"])]
+            if reethau_obligation_lines else []
+        ),
+        *reethau_obligation_lines,
+        *(
+            [Paragraph("D. Kewajiban Customer", styles["SphSection"])]
+            if customer_obligation_lines else []
+        ),
+        *customer_obligation_lines,
+        *(
+            [
+                Paragraph("E. Lain-lain", styles["SphSection"]),
+                Paragraph(safe(other_section_text), styles["SphIndented"]),
+            ]
+            if other_section_text else []
+        ),
         PageBreak(),
         Spacer(1, 16 * mm),
         Paragraph(
@@ -3868,6 +3966,8 @@ async def sph_proposal_pdf_preview(request: Request):
         "volumeMin": validated["volume_min"],
         "volumeMax": validated["volume_max"],
         "priceUsd": validated["price_usd"],
+        "volumeMinSm3": validated["volume_min_sm3"],
+        "volumeMaxSm3": validated["volume_max_sm3"],
         "topPercent": validated["top_percent"],
         "guarantee": validated["guarantee"],
         "dueDay": validated["due_day"],

@@ -32,6 +32,21 @@ def _ensure_sph_offer_details_column(connection):
         )
 
 
+def _ensure_sph_sm3_volume_columns(connection):
+    columns = connection.execute(
+        """
+        SELECT COLUMN_NAME FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sph_proposals'
+        """
+    ).fetchall()
+    column_names = {column["COLUMN_NAME"] for column in columns}
+    for column_name in ("volume_min_sm3", "volume_max_sm3"):
+        if column_name not in column_names:
+            connection.execute(
+                f"ALTER TABLE sph_proposals ADD COLUMN {column_name} DECIMAL(16,2) NULL"
+            )
+
+
 def _ensure_customer_off_date_column(connection):
     columns = connection.execute(
         """
@@ -55,6 +70,7 @@ def initialize_database(connection_factory, app_username, app_password):
 
         _ensure_sph_contract_date_columns(con)
         _ensure_sph_offer_details_column(con)
+        _ensure_sph_sm3_volume_columns(con)
         _ensure_customer_off_date_column(con)
 
         con.execute(

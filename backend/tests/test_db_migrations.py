@@ -90,6 +90,18 @@ class DatabaseMigrationTests(unittest.TestCase):
             0,
         )
 
+    def test_sph_sm3_volume_migration_adds_missing_columns_only(self):
+        connection = MigrationConnection({"proposal_number", "volume_min_sm3"})
+
+        db._ensure_sph_sm3_volume_columns(connection)
+
+        self.assertIn("volume_min_sm3", connection.columns)
+        self.assertIn("volume_max_sm3", connection.columns)
+        self.assertEqual(
+            sum("ALTER TABLE sph_proposals" in statement for statement in connection.statements),
+            1,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

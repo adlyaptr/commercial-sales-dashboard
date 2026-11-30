@@ -263,11 +263,14 @@ function blankProposal() {
     return {
         proposalNumber: '',
         templateKey: 'standard',
+        standardOtherTerms: '',
         customerName: '',
         address: '',
         proposalDate: new Date().toISOString().slice(0, 10),
         volumeMin: '',
         volumeMax: '',
+        volumeMinSm3: '',
+        volumeMaxSm3: '',
         priceUsd: '',
         topPercent: 90,
         guarantee: 'Cash Deposit',
@@ -310,11 +313,16 @@ function formFromProposal(proposal) {
     return {
         proposalNumber: proposal.number || '',
         templateKey: proposal.templateKey || 'standard',
+        standardOtherTerms: (proposal.templateKey || 'standard') === 'standard'
+            ? standardOtherSectionText(proposal.otherTerms)
+            : '',
         customerName: proposal.customerName || '',
         address: [proposal.addressLine1, proposal.addressLine2].filter(Boolean).join('\n'),
         proposalDate: proposal.proposalDate || '',
         volumeMin: proposal.volumeMin,
         volumeMax: proposal.volumeMax,
+        volumeMinSm3: proposal.volumeMinSm3 ?? '',
+        volumeMaxSm3: proposal.volumeMaxSm3 ?? '',
         priceUsd: proposal.priceUsd,
         topPercent: proposal.topPercent,
         guarantee: proposal.guarantee,
@@ -335,12 +343,36 @@ function formFromProposal(proposal) {
         priceDetails: proposal.priceDetails || '',
         paymentTerms: proposal.paymentTerms || '',
         advantages: proposal.advantages || '',
-        otherTerms: proposal.otherTerms || '',
+        otherTerms: proposal.templateKey === 'term_description'
+            ? proposal.otherTerms || ''
+            : serializeTermChecklist(
+                otherTermOptions,
+                otherTermOptions.map((option) => option.label),
+                false,
+                '',
+            ),
         preparation: proposal.preparation || '',
         offerDetails: proposal.offerDetails || blankOfferDetails(),
         reethauObligations: proposal.reethauObligations || '',
         customerObligations: proposal.customerObligations || '',
     };
+}
+
+function standardOtherSectionText(value) {
+    const text = String(value || '');
+    try {
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed) && parsed.every((item) => (
+            item
+            && typeof item.label === 'string'
+            && typeof item.checked === 'boolean'
+        ))) {
+            return '';
+        }
+    } catch {
+        return text;
+    }
+    return text;
 }
 
 function formatNumber(value, digits = 0) {
@@ -375,6 +407,8 @@ function SphPaperPreview({ form }) {
         proposalDate: form.proposalDate,
         volumeMin: form.volumeMin,
         volumeMax: form.volumeMax,
+        volumeMinSm3: form.volumeMinSm3 === '' ? null : form.volumeMinSm3,
+        volumeMaxSm3: form.volumeMaxSm3 === '' ? null : form.volumeMaxSm3,
         priceUsd: form.priceUsd,
         topPercent: form.topPercent,
         guarantee: form.guarantee,
@@ -395,7 +429,9 @@ function SphPaperPreview({ form }) {
         priceDetails: form.priceDetails,
         paymentTerms: form.paymentTerms,
         advantages: form.advantages,
-        otherTerms: form.otherTerms,
+        otherTerms: form.templateKey === 'standard'
+            ? form.standardOtherTerms
+            : form.otherTerms,
         preparation: form.preparation,
         offerDetails: form.offerDetails,
         reethauObligations: form.reethauObligations,
@@ -489,9 +525,9 @@ function TextField({ label, className = '', ...props }) {
     );
 }
 
-function TextAreaField({ label, rows = 3, ...props }) {
+function TextAreaField({ label, rows = 3, className = '', ...props }) {
     return (
-        <label className="sph-field">
+        <label className={`sph-field ${className}`}>
             <span>{label}</span>
             <textarea rows={rows} {...props} />
         </label>
@@ -713,9 +749,14 @@ export default function SphPage({ user, onLogout }) {
         setNotice('');
         const payload = {
             ...form,
+            otherTerms: form.templateKey === 'standard'
+                ? form.standardOtherTerms
+                : form.otherTerms,
             ...addressFields(form.address),
             volumeMin: Number(form.volumeMin),
             volumeMax: Number(form.volumeMax),
+            volumeMinSm3: form.volumeMinSm3 === '' ? null : Number(form.volumeMinSm3),
+            volumeMaxSm3: form.volumeMaxSm3 === '' ? null : Number(form.volumeMaxSm3),
             priceUsd: Number(form.priceUsd),
             topPercent: Number(form.topPercent),
             dueDay: Number(form.dueDay),
@@ -1121,6 +1162,12 @@ export default function SphPage({ user, onLogout }) {
                                     <div className="sph-form-grid">
                                         <TextField label={isTermTemplate ? 'Volume minimum internal (MMBTU/hari) *' : 'Volume minimum (MMBTU/hari) *'} name="volumeMin" type="number" min="0.01" step="0.01" value={form.volumeMin} onChange={updateField} required />
                                         <TextField label={isTermTemplate ? 'Volume maksimum internal (MMBTU/hari) *' : 'Volume maksimum (MMBTU/hari) *'} name="volumeMax" type="number" min="0.01" step="0.01" value={form.volumeMax} onChange={updateField} required />
+                                        {!isTermTemplate && (
+                                            <>
+                                                <TextField label="Vol Min (Sm³) (opsional)" name="volumeMinSm3" type="number" min="0.01" step="0.01" value={form.volumeMinSm3} onChange={updateField} />
+                                                <TextField label="Vol Max (Sm³) (opsional)" name="volumeMaxSm3" type="number" min="0.01" step="0.01" value={form.volumeMaxSm3} onChange={updateField} />
+                                            </>
+                                        )}
                                         <TextField label="Harga (USD/MMBTU) *" name="priceUsd" type="number" min="0.01" step="0.01" value={form.priceUsd} onChange={updateField} required />
                                         {!isTermTemplate && <TextField label="Take-or-pay (%)" name="topPercent" type="number" min="0" max="100" step="0.01" value={form.topPercent} onChange={updateField} required />}
                                     </div>
@@ -1236,6 +1283,15 @@ export default function SphPage({ user, onLogout }) {
                                             value={form.customerObligations}
                                             options={customerObligationOptions}
                                             onChange={(value) => setForm((current) => ({ ...current, customerObligations: value }))}
+                                        />
+                                        <TextAreaField
+                                            label="Lain-lain (E) — opsional"
+                                            className="sph-field-full"
+                                            name="standardOtherTerms"
+                                            value={form.standardOtherTerms}
+                                            onChange={updateField}
+                                            maxLength={10000}
+                                            placeholder="Draft Perjanjian Jual Beli Gas akan diberikan secara terpisah."
                                         />
                                     </div>
                                 )}

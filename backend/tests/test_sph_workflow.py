@@ -4,6 +4,7 @@ import re
 import sys
 import unittest
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -40,6 +41,8 @@ class MemorySphDatabase:
             "proposalDate": date(2026, 11, 1),
             "volumeMin": 100.0,
             "volumeMax": 200.0,
+            "volumeMinSm3": None,
+            "volumeMaxSm3": None,
             "priceUsd": 14.0,
             "status": "review",
             "version": 0,
@@ -112,7 +115,9 @@ class MemorySphDatabase:
                 raise AssertionError("SPH proposal insert placeholder mismatch")
             self.row["number"] = parameters[0]
             self.row["status"] = "draft"
-            self.row["offerDetails"] = parameters[-1]
+            self.row["offerDetails"] = parameters[-3]
+            self.row["volumeMinSm3"] = parameters[-2]
+            self.row["volumeMaxSm3"] = parameters[-1]
             return SimpleNamespace(lastrowid=7)
         if statement.startswith("UPDATE sph_proposals SET proposal_number=%s"):
             if self.row["status"] == "active":
@@ -146,6 +151,8 @@ class MemorySphDatabase:
             self.row["version"] += parameters[27]
             self.row["updatedAt"] = parameters[28]
             self.row["offerDetails"] = parameters[29]
+            self.row["volumeMinSm3"] = parameters[30]
+            self.row["volumeMaxSm3"] = parameters[31]
             self.row["status"] = "draft"
             self.row["approvals"] = "[]"
             self.row["approvedAt"] = None
@@ -396,6 +403,35 @@ class SphWorkflowTests(unittest.TestCase):
             main._sph_validate_proposal(proposal)
         self.assertEqual(error.exception.status_code, 400)
 
+    def test_proposal_validation_accepts_optional_sm3_volumes_as_a_pair(self):
+        proposal = {
+            "proposalNumber": "SPH-2026-11-MKT-021",
+            "customerName": "Customer A",
+            "proposalDate": "2026-11-06",
+            "volumeMin": 100,
+            "volumeMax": 200,
+            "priceUsd": 14,
+        }
+        validated = main._sph_validate_proposal(proposal)
+        self.assertIsNone(validated["volume_min_sm3"])
+        self.assertIsNone(validated["volume_max_sm3"])
+
+        proposal["volumeMinSm3"] = 2680.5
+        proposal["volumeMaxSm3"] = 5361
+        validated = main._sph_validate_proposal(proposal)
+        self.assertEqual(validated["volume_min_sm3"], Decimal("2680.5"))
+        self.assertEqual(validated["volume_max_sm3"], Decimal("5361"))
+
+        proposal["volumeMaxSm3"] = ""
+        with self.assertRaises(main.HTTPException) as error:
+            main._sph_validate_proposal(proposal)
+        self.assertEqual(error.exception.status_code, 400)
+
+        proposal["volumeMaxSm3"] = 2000
+        with self.assertRaises(main.HTTPException) as error:
+            main._sph_validate_proposal(proposal)
+        self.assertEqual(error.exception.status_code, 400)
+
     def test_create_proposal_persists_edited_offer_details(self):
         offer_details = json.dumps([
             {
@@ -411,6 +447,8 @@ class SphWorkflowTests(unittest.TestCase):
             "proposalDate": "2026-11-06",
             "volumeMin": 100,
             "volumeMax": 200,
+            "volumeMinSm3": 2680.5,
+            "volumeMaxSm3": 5361,
             "priceUsd": 14.5,
             "topPercent": 90,
             "guarantee": "Cash Deposit",
@@ -425,6 +463,8 @@ class SphWorkflowTests(unittest.TestCase):
         ))
 
         self.assertEqual(created["status"], "draft")
+        self.assertEqual(created["volumeMinSm3"], 2680.5)
+        self.assertEqual(created["volumeMaxSm3"], 5361)
         self.assertEqual(
             json.loads(created["offerDetails"])[0]["text"],
             "Poin penawaran yang telah diedit.",
@@ -455,6 +495,8 @@ class SphWorkflowTests(unittest.TestCase):
             "proposalDate": "2026-11-06",
             "volumeMin": 120,
             "volumeMax": 240,
+            "volumeMinSm3": 3216,
+            "volumeMaxSm3": 6432,
             "priceUsd": 15,
             "topPercent": 95,
             "guarantee": "Bank Guarantee",
@@ -494,6 +536,8 @@ class SphWorkflowTests(unittest.TestCase):
         ))
 
         self.assertEqual(updated["status"], "draft")
+        self.assertEqual(updated["volumeMinSm3"], 3216)
+        self.assertEqual(updated["volumeMaxSm3"], 6432)
         self.assertEqual(updated["version"], 1)
         self.assertEqual(updated["approvals"], [])
         self.assertIsNone(updated["approvedAt"])
@@ -874,6 +918,43 @@ class SphWorkflowTests(unittest.TestCase):
         self.assertEqual(self.database.row, original_row)
         self.assertEqual(self.database.logs, original_logs)
 
+    def test_sph_pdf_omits_empty_optional_section_headings(self):
+        from reportlab.platypus import Paragraph
+
+        self.database.row["offerDetails"] = json.dumps([
+            {"id": item_id, "checked": False, "text": None}
+            for item_id in main.SPH_OFFER_DETAIL_IDS
+        ])
+        paragraph_texts = []
+
+        def capture_paragraph(text, style=None, bulletText=None, *args, **kwargs):
+            paragraph_texts.append(text)
+            return Paragraph(text, style, bulletText, *args, **kwargs)
+
+        with patch("reportlab.platypus.Paragraph", side_effect=capture_paragraph):
+            main.sph_proposal_pdf(7, SphRequest("admin"))
+
+        self.assertNotIn("B. Detail Penawaran", paragraph_texts)
+        self.assertNotIn("C. Kewajiban PT Reethau Cipta Energi", paragraph_texts)
+        self.assertNotIn("D. Kewajiban Customer", paragraph_texts)
+        self.assertNotIn("E. Lain-lain", paragraph_texts)
+        self.assertEqual(
+            main._sph_standard_other_section_text(json.dumps([
+                {"label": "Draft PJBG lama", "checked": True},
+            ])),
+            "",
+        )
+
+        self.database.row["customerObligations"] = "Menyediakan area."
+        self.database.row["otherTerms"] = "Draft PJBG akan dibahas terpisah."
+        paragraph_texts.clear()
+        with patch("reportlab.platypus.Paragraph", side_effect=capture_paragraph):
+            main.sph_proposal_pdf(7, SphRequest("admin"))
+
+        self.assertIn("D. Kewajiban Customer", paragraph_texts)
+        self.assertIn("E. Lain-lain", paragraph_texts)
+        self.assertIn("Draft PJBG akan dibahas terpisah.", paragraph_texts)
+
     def test_sph_pdf_formats_address_and_approval_page_like_template(self):
         from reportlab.platypus import Paragraph
 
@@ -909,6 +990,32 @@ class SphWorkflowTests(unittest.TestCase):
             "<i>Commercial &amp; Marketing Head</i>",
             paragraph_texts,
         )
+
+    def test_sph_pdf_includes_manual_sm3_volume_columns(self):
+        from reportlab.platypus import Table as ReportLabTable
+
+        self.database.row.update({
+            "volumeMinSm3": 1000,
+            "volumeMaxSm3": 2000,
+        })
+        table_rows = []
+
+        def capture_table(data, *args, **kwargs):
+            table_rows.append(data)
+            return ReportLabTable(data, *args, **kwargs)
+
+        with patch("reportlab.platypus.Table", side_effect=capture_table):
+            main.sph_proposal_pdf(7, SphRequest("admin"))
+
+        volume_table = next(
+            rows for rows in table_rows
+            if len(rows) == 2
+            and len(rows[0]) == 5
+            and "USD/MMBTU" in rows[0][-1].getPlainText()
+        )
+        self.assertIn("Sm³", volume_table[0][2].getPlainText())
+        self.assertIn("Sm³", volume_table[0][3].getPlainText())
+        self.assertEqual(volume_table[1], ["100", "200", "1.000", "2.000", "14.00"])
 
     def test_sph_pdf_uses_checked_and_edited_offer_details(self):
         from reportlab.platypus import Paragraph
