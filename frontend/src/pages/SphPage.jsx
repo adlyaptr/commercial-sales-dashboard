@@ -1023,7 +1023,7 @@ export default function SphPage({ user, onLogout }) {
                                             <tr>
                                                 <th>No SPH</th>
                                                 <th>Customer</th>
-                                                <th>Volume (MMBTU)</th>
+                                                <th>Volume</th>
                                                 <th>USD/MMBTU</th>
                                                 <th>Nilai/bln (min)</th>
                                                 <th>Status</th>
@@ -1032,28 +1032,38 @@ export default function SphPage({ user, onLogout }) {
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {visibleProposals.map((item) => (
-                                                <tr key={item.id}>
-                                                    <td>
-                                                        <strong className="sph-proposal-number">
-                                                            {item.number}{item.version > 0 ? ` · Rev.${item.version}` : ''}
-                                                        </strong>
-                                                    </td>
-                                                    <td>{item.customerName}</td>
-                                                    <td className="sph-number-cell">{formatNumber(item.volumeMin)} - {formatNumber(item.volumeMax)}</td>
-                                                    <td className="sph-number-cell">{formatNumber(item.priceUsd, 2)}</td>
-                                                    <td className="sph-number-cell">{formatNumber(Number(item.volumeMin) * Number(item.priceUsd))}</td>
-                                                    <td><span className={`sph-status sph-status-pill ${item.status}`}>{statusLabels[item.status]}</span></td>
-                                                    <td className="sph-updated-cell">{formatUpdatedAt(item.updatedAt)}</td>
-                                                    <td>
-                                                        <div className="sph-row-actions">
-                                                            <button className="sph-row-button" type="button" disabled={busy} onClick={() => openProposal(item.id, 'process')}>Alur</button>
-                                                            <button className="sph-row-button" type="button" disabled={busy} onClick={() => openProposal(item.id, isAdmin ? 'editor' : 'process')}>Buka</button>
-                                                            <a className="sph-row-button" href={`/api/sph/proposals/${item.id}/pdf`}>PDF</a>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            ))}
+                                            {visibleProposals.map((item) => {
+                                                const usesSm3Volume = item.volumeMinSm3 != null
+                                                    && item.volumeMaxSm3 != null;
+                                                const volumeMin = usesSm3Volume ? item.volumeMinSm3 : item.volumeMin;
+                                                const volumeMax = usesSm3Volume ? item.volumeMaxSm3 : item.volumeMax;
+                                                const volumeUnit = usesSm3Volume ? 'Sm³' : 'MMBTU';
+
+                                                return (
+                                                    <tr key={item.id}>
+                                                        <td>
+                                                            <strong className="sph-proposal-number">
+                                                                {item.number}{item.version > 0 ? ` · Rev.${item.version}` : ''}
+                                                            </strong>
+                                                        </td>
+                                                        <td>{item.customerName}</td>
+                                                        <td className="sph-number-cell">
+                                                            {formatNumber(volumeMin)} - {formatNumber(volumeMax)} {volumeUnit}
+                                                        </td>
+                                                        <td className="sph-number-cell">{formatNumber(item.priceUsd, 2)}</td>
+                                                        <td className="sph-number-cell">{formatNumber(Number(item.volumeMin) * Number(item.priceUsd))}</td>
+                                                        <td><span className={`sph-status sph-status-pill ${item.status}`}>{statusLabels[item.status]}</span></td>
+                                                        <td className="sph-updated-cell">{formatUpdatedAt(item.updatedAt)}</td>
+                                                        <td>
+                                                            <div className="sph-row-actions">
+                                                                <button className="sph-row-button" type="button" disabled={busy} onClick={() => openProposal(item.id, 'process')}>Alur</button>
+                                                                <button className="sph-row-button" type="button" disabled={busy} onClick={() => openProposal(item.id, isAdmin ? 'editor' : 'process')}>Buka</button>
+                                                                <a className="sph-row-button" href={`/api/sph/proposals/${item.id}/pdf`}>PDF</a>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
                                         </tbody>
                                     </table>
                                 </div>
