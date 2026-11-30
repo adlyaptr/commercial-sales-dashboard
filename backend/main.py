@@ -3157,16 +3157,17 @@ def _sph_generate_proposal_pdf(proposal, inline=False):
         formatted = f"{value:,.2f}".rstrip("0").rstrip(".")
         return formatted.replace(",", "\0").replace(".", ",").replace("\0", ".")
 
-    volume_min = format_volume(proposal["volumeMin"])
-    volume_max = format_volume(proposal["volumeMax"])
-    volume_min_sm3 = (
-        format_volume(proposal["volumeMinSm3"])
-        if proposal.get("volumeMinSm3") is not None else ""
+    uses_sm3_volume = (
+        proposal.get("volumeMinSm3") is not None
+        and proposal.get("volumeMaxSm3") is not None
     )
-    volume_max_sm3 = (
-        format_volume(proposal["volumeMaxSm3"])
-        if proposal.get("volumeMaxSm3") is not None else ""
+    volume_min = format_volume(
+        proposal["volumeMinSm3"] if uses_sm3_volume else proposal["volumeMin"]
     )
+    volume_max = format_volume(
+        proposal["volumeMaxSm3"] if uses_sm3_volume else proposal["volumeMax"]
+    )
+    volume_unit = "Sm³" if uses_sm3_volume else "MMBTU"
     price = f"{proposal['priceUsd']:.2f}"
     offer_detail_lines = _sph_offer_detail_lines(proposal)
     reethau_obligation_lines = obligation_lines(proposal["reethauObligations"], "C")
@@ -3241,18 +3242,16 @@ def _sph_generate_proposal_pdf(proposal, inline=False):
     ]
     rows = [
         [
-            Paragraph("Vol Min<br/>(MMBTU)", styles["SphTableHeader"]),
-            Paragraph("Vol Max<br/>(MMBTU)", styles["SphTableHeader"]),
-            Paragraph("Vol Min<br/>(Sm³)", styles["SphTableHeader"]),
-            Paragraph("Vol Max<br/>(Sm³)", styles["SphTableHeader"]),
+            Paragraph(f"Vol Min<br/>({volume_unit})", styles["SphTableHeader"]),
+            Paragraph(f"Vol Max<br/>({volume_unit})", styles["SphTableHeader"]),
             Paragraph("USD/MMBTU", styles["SphTableHeader"]),
         ],
-        [volume_min, volume_max, volume_min_sm3, volume_max_sm3, price],
+        [volume_min, volume_max, price],
     ]
-    offer_table_width = 150 * mm
+    offer_table_width = 110 * mm
     table = Table(
         rows,
-        colWidths=[offer_table_width / 5] * 5,
+        colWidths=[offer_table_width / 3] * 3,
         repeatRows=1,
         hAlign="CENTER",
     )

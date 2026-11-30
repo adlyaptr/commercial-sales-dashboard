@@ -991,31 +991,45 @@ class SphWorkflowTests(unittest.TestCase):
             paragraph_texts,
         )
 
-    def test_sph_pdf_includes_manual_sm3_volume_columns(self):
+    def test_sph_pdf_shows_only_the_selected_volume_unit(self):
         from reportlab.platypus import Table as ReportLabTable
+
+        def render_volume_table():
+            table_rows = []
+
+            def capture_table(data, *args, **kwargs):
+                table_rows.append(data)
+                return ReportLabTable(data, *args, **kwargs)
+
+            with patch("reportlab.platypus.Table", side_effect=capture_table):
+                main.sph_proposal_pdf(7, SphRequest("admin"))
+
+            return next(
+                rows for rows in table_rows
+                if len(rows) == 2
+                and len(rows[0]) == 3
+                and "USD/MMBTU" in rows[0][-1].getPlainText()
+            )
 
         self.database.row.update({
             "volumeMinSm3": 1000,
             "volumeMaxSm3": 2000,
         })
-        table_rows = []
+        sm3_table = render_volume_table()
+        self.assertIn("Sm³", sm3_table[0][0].getPlainText())
+        self.assertIn("Sm³", sm3_table[0][1].getPlainText())
+        self.assertNotIn("MMBTU", sm3_table[0][0].getPlainText())
+        self.assertEqual(sm3_table[1], ["1.000", "2.000", "14.00"])
 
-        def capture_table(data, *args, **kwargs):
-            table_rows.append(data)
-            return ReportLabTable(data, *args, **kwargs)
-
-        with patch("reportlab.platypus.Table", side_effect=capture_table):
-            main.sph_proposal_pdf(7, SphRequest("admin"))
-
-        volume_table = next(
-            rows for rows in table_rows
-            if len(rows) == 2
-            and len(rows[0]) == 5
-            and "USD/MMBTU" in rows[0][-1].getPlainText()
-        )
-        self.assertIn("Sm³", volume_table[0][2].getPlainText())
-        self.assertIn("Sm³", volume_table[0][3].getPlainText())
-        self.assertEqual(volume_table[1], ["100", "200", "1.000", "2.000", "14.00"])
+        self.database.row.update({
+            "volumeMinSm3": None,
+            "volumeMaxSm3": None,
+        })
+        mmbtu_table = render_volume_table()
+        self.assertIn("MMBTU", mmbtu_table[0][0].getPlainText())
+        self.assertIn("MMBTU", mmbtu_table[0][1].getPlainText())
+        self.assertNotIn("Sm³", mmbtu_table[0][0].getPlainText())
+        self.assertEqual(mmbtu_table[1], ["100", "200", "14.00"])
 
     def test_sph_pdf_uses_checked_and_edited_offer_details(self):
         from reportlab.platypus import Paragraph
