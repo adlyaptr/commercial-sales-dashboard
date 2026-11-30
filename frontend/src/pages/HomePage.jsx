@@ -127,6 +127,7 @@ function PeriodMetrics({ summary, reportSummary }) {
     const achievementProgress = achievement == null
         ? 0
         : Math.min(Math.max(achievement, 0), 100);
+    const isNearTarget = achievement != null && achievement >= 70;
     return (
         <div className="home-period-metrics" role="group" aria-label="Indikator kinerja penjualan">
             <article className="kpi kpi-blue">
@@ -142,8 +143,8 @@ function PeriodMetrics({ summary, reportSummary }) {
                 <div className="home-kpi-content">
                     <span>Realisasi Penjualan</span>
                     <strong>{formatNumber(displayedActual)}</strong>
-                    <small>{achievement == null ? 'Pencapaian target belum tersedia' : `Pencapaian target: ${formatPercent(achievement)}`}</small>
-                    {achievement != null && <div className="home-kpi-progress home-kpi-progress-compact" role="progressbar" aria-label="Pencapaian target pada realisasi penjualan" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievementProgress}><span style={{ width: `${achievementProgress}%` }} /></div>}
+                    <small className={`home-kpi-achievement${isNearTarget ? ' is-near-target' : ''}`}>{achievement == null ? 'Pencapaian target belum tersedia' : `Pencapaian target: ${formatPercent(achievement)}`}</small>
+                    {achievement != null && <div className={`home-kpi-progress home-kpi-progress-compact${isNearTarget ? ' is-near-target' : ''}`} role="progressbar" aria-label="Pencapaian target pada realisasi penjualan" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievementProgress}><span style={{ width: `${achievementProgress}%` }} /></div>}
                 </div>
             </article>
             <article className={`kpi ${Number(displayedDiff ?? 0) >= 0 ? 'kpi-purple' : 'kpi-negative'}`}>

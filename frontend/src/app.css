@@ -4342,6 +4342,10 @@ textarea:focus-visible, a:focus-visible {
   font-size: 9px;
   line-height: 1.35;
 }
+.home-period-metrics .kpi small.home-kpi-achievement.is-near-target {
+  color: var(--danger);
+  font-weight: 700;
+}
 .home-period-metrics .kpi-negative strong { color: #a33e39; }
 .home-kpi-progress {
   height: 4px;
@@ -4360,6 +4364,9 @@ textarea:focus-visible, a:focus-visible {
   border-radius: inherit;
   background: linear-gradient(90deg, #16845b, #38ad7c);
   transition: width .3s ease;
+}
+.home-kpi-progress.is-near-target span {
+  background: linear-gradient(90deg, #e78268, var(--danger));
 }
 
 @media (max-width: 620px) {
