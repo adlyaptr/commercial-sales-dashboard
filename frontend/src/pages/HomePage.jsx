@@ -9,7 +9,7 @@ import { greenBarGradient } from '../utils/chartColors';
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
 const operators = ['SETU', 'KHT', 'BLORA', 'WUNUT'];
-const complaintColors = ['#16845b', '#e5a12c', '#3885b8', '#8a6bb8', '#d45f62', '#55a6a0'];
+const complaintColors = ['#004025', '#107838', '#1db233', '#78921a', '#ffd500', '#ffe523'];
 
 const formatNumber = (value, maximumFractionDigits = 2) =>
     new Intl.NumberFormat('id-ID', { maximumFractionDigits }).format(Number(value ?? 0));
@@ -139,17 +139,16 @@ function PeriodMetrics({ summary, reportSummary }) {
             </article>
             <article className="kpi kpi-green">
                 <KpiIcon name="actual" />
-                <div className="home-kpi-content"><span>Realisasi Penjualan</span><strong>{formatNumber(displayedActual)}</strong><small>Realisasi dari Summary Report</small></div>
+                <div className="home-kpi-content">
+                    <span>Realisasi Penjualan</span>
+                    <strong>{formatNumber(displayedActual)}</strong>
+                    <small>{achievement == null ? 'Pencapaian target belum tersedia' : `Pencapaian target: ${formatPercent(achievement)}`}</small>
+                    {achievement != null && <div className="home-kpi-progress home-kpi-progress-compact" role="progressbar" aria-label="Pencapaian target pada realisasi penjualan" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievementProgress}><span style={{ width: `${achievementProgress}%` }} /></div>}
+                </div>
             </article>
             <article className={`kpi ${Number(displayedDiff ?? 0) >= 0 ? 'kpi-purple' : 'kpi-negative'}`}>
                 <KpiIcon name="variance" />
                 <div className="home-kpi-content"><span>Varians terhadap Target</span><strong>{Number(displayedDiff ?? 0) > 0 ? '+' : ''}{formatNumber(displayedDiff)}</strong><small>{Number(displayedDiff ?? 0) >= 0 ? 'Di atas target' : 'Di bawah target'}</small></div>
-            </article>
-            <article className="kpi kpi-purple">
-                <KpiIcon name="achievement" />
-                <div className="home-kpi-content"><span>Pencapaian Target</span><strong>{achievement == null ? '—' : formatPercent(achievement)}</strong><small>{target != null && Number(target) > 0 ? 'Realisasi dibanding target' : 'Target belum tersedia'}</small>
-                    {achievement != null && <div className="home-kpi-progress" role="progressbar" aria-label="Pencapaian target" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievementProgress}><span style={{ width: `${achievementProgress}%` }} /></div>}
-                </div>
             </article>
         </div>
     );
@@ -276,8 +275,8 @@ export default function HomePage() {
         return {
             labels: operators,
             datasets: [
-                { label: 'SO', data: operators.map((operator) => operatorTotals[operator]?.so ?? 0), backgroundColor: (context) => greenBarGradient(context, '#064e3b', '#10b981'), borderRadius: 3, maxBarThickness: 32 },
-                { label: 'Actual', data: operators.map((operator) => operatorTotals[operator]?.actual ?? 0), backgroundColor: (context) => greenBarGradient(context, '#4d7c0f', '#d9f99d'), borderRadius: 3, maxBarThickness: 32 },
+                { label: 'SO', data: operators.map((operator) => operatorTotals[operator]?.so ?? 0), backgroundColor: (context) => greenBarGradient(context, '#004025', '#1db233'), borderRadius: 3, categoryPercentage: 0.48, barPercentage: 0.98, maxBarThickness: 36 },
+                { label: 'Actual', data: operators.map((operator) => operatorTotals[operator]?.actual ?? 0), backgroundColor: (context) => greenBarGradient(context, '#c9a000', '#ffe523'), borderRadius: 3, categoryPercentage: 0.48, barPercentage: 0.98, maxBarThickness: 36 },
             ],
         };
     }, [summary]);
@@ -347,22 +346,18 @@ export default function HomePage() {
                             <article className="home-subpanel home-average-panel">
                                 <h3><SectionIcon name="price" />Average Price periode terpilih</h3>
                                 <Message loading={loading} error={errors.price} empty={validPriceCount === 0 && !hasRegionalPricePrognoses ? 'Data harga/kurs belum cukup untuk menghitung Average Price.' : ''}>
-                                    <>
-                                        <div className="home-year-summary home-price-summary">
-                                            <div><small>Average Rp/Sm³</small><strong>{validPriceCount > 0 ? formatAveragePrice(priceReport?.totals?.average_price_rp_sm3) : '—'}</strong></div>
-                                            <div><small>Total MMBTU</small><strong>{validPriceCount > 0 ? formatNumber(priceReport?.totals?.mmbtu) : '—'}</strong></div>
-                                        </div>
-                                        {hasRegionalPricePrognoses && (
-                                            <div className="home-regional-price-prognoses" role="group" aria-label="Prognosa Average Price per wilayah">
-                                                {regionalPricePrognoses.map(({ key, label, value }) => (
-                                                    <article className="home-regional-price-kpi" key={key}>
-                                                        <small>{label}</small>
-                                                        <strong>{value == null ? '—' : formatAveragePrice(value)}</strong>
-                                                    </article>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </>
+                                    <div className="home-price-kpi-row" role="group" aria-label="Average Price total dan per wilayah">
+                                        <article className="home-regional-price-kpi home-average-price-kpi">
+                                            <small>Average Rp/Sm³</small>
+                                            <strong>{validPriceCount > 0 ? formatAveragePrice(priceReport?.totals?.average_price_rp_sm3) : '—'}</strong>
+                                        </article>
+                                        {regionalPricePrognoses.map(({ key, label, value }) => (
+                                            <article className="home-regional-price-kpi" key={key}>
+                                                <small>{label}</small>
+                                                <strong>{value == null ? '—' : formatAveragePrice(value)}</strong>
+                                            </article>
+                                        ))}
+                                    </div>
                                 </Message>
                             </article>
                         )}

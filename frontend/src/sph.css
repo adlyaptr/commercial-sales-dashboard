@@ -1,12 +1,12 @@
 .sph-app {
-  --sph-ink: #183f35;
-  --sph-muted: #6b887e;
-  --sph-border: #d9e9e0;
-  --sph-navy: #073b32;
-  --sph-blue: #07345c;
-  --sph-green: #16845b;
-  --sph-green-bright: #20a875;
-  --sph-bg: #f4f8f5;
+  --sph-ink: #173b27;
+  --sph-muted: #6b8171;
+  --sph-border: #dce8d8;
+  --sph-navy: #004025;
+  --sph-blue: #004025;
+  --sph-green: #107838;
+  --sph-green-bright: #1db233;
+  --sph-bg: #f5f8f1;
   min-height: 100vh;
   background: var(--sph-bg);
   color: var(--sph-ink);
@@ -23,7 +23,7 @@
   gap: 18px;
   padding: 10px clamp(18px, 4vw, 58px);
   border-bottom: 3px solid var(--sph-green-bright);
-  background: linear-gradient(105deg, var(--sph-blue) 0%, #0c416b 55%, #104d70 100%);
+  background: linear-gradient(105deg, var(--sph-navy) 0%, var(--sph-green) 100%);
   box-shadow: 0 3px 12px rgb(4 39 64 / 16%);
 }
 .sph-brand {
@@ -249,28 +249,28 @@
 }
 
 .sph-app {
-  --sph-ink: #17362f;
-  --sph-muted: #62766f;
-  --sph-border: #d7e5df;
-  --sph-navy: #123954;
-  --sph-blue: #123753;
-  --sph-green: #16835d;
-  --sph-green-bright: #42bd84;
-  --sph-bg: #f2f7f5;
+  --sph-ink: #173b27;
+  --sph-muted: #6b8171;
+  --sph-border: #dce8d8;
+  --sph-navy: #004025;
+  --sph-blue: #004025;
+  --sph-green: #107838;
+  --sph-green-bright: #1db233;
+  --sph-bg: #f5f8f1;
   font-size: 14px;
   line-height: 1.55;
   background:
-    radial-gradient(ellipse at 8% 0%, rgb(37 150 111 / 10%), transparent 34rem),
-    radial-gradient(ellipse at 96% 8%, rgb(59 130 190 / 8%), transparent 32rem),
-    linear-gradient(135deg, #f3f7f6 0%, #edf4f6 54%, #f5f7fb 100%);
+    radial-gradient(ellipse at 8% 0%, rgb(16 120 56 / 10%), transparent 34rem),
+    radial-gradient(ellipse at 96% 8%, rgb(255 213 0 / 8%), transparent 32rem),
+    linear-gradient(135deg, #f8fbf2 0%, #eff7ed 54%, #fffdf0 100%);
 }
 
 .sph-topbar {
   min-height: 66px;
   border-bottom: 3px solid transparent;
-  border-image: linear-gradient(90deg, #45d49a, #49a8d1, #42bd84) 1;
-  background: linear-gradient(112deg, #102d49 0%, #124a62 56%, #12664f 100%);
-  box-shadow: 0 6px 20px rgb(13 44 66 / 17%);
+  border-image: linear-gradient(90deg, #ffd500, #ffe523, #107838) 1;
+  background: linear-gradient(112deg, #004025 0%, #107838 100%);
+  box-shadow: 0 6px 20px rgb(0 64 37 / 17%);
 }
 
 .sph-brand img { width: 128px; }
@@ -286,7 +286,7 @@
 .sph-page-heading { margin-bottom: 16px; }
 .sph-eyebrow { margin-bottom: 5px; color: #16835d; font-size: 9px; letter-spacing: 1.35px; }
 .sph-page-heading h1 {
-  background: linear-gradient(100deg, #123954 8%, #167857 76%, #238f9a);
+  background: linear-gradient(100deg, #004025 8%, #107838 76%, #1db233);
   background-clip: text;
   color: transparent;
   font-size: clamp(26px, 3vw, 34px);
@@ -303,12 +303,12 @@
 }
 
 .sph-primary {
-  border-color: #16835d;
-  background: linear-gradient(115deg, #16835d, #117b79);
-  box-shadow: 0 5px 13px rgb(22 131 93 / 20%);
+  border-color: #107838;
+  background: linear-gradient(115deg, #107838, #004025);
+  box-shadow: 0 5px 13px rgb(0 64 37 / 20%);
   padding: 8px 14px;
 }
-.sph-primary:hover { background: linear-gradient(115deg, #20a875, #168f83); }
+.sph-primary:hover { background: linear-gradient(115deg, #1db233, #107838); }
 .sph-secondary { padding: 8px 13px; }
 .sph-tabs {
   gap: 4px;
@@ -341,16 +341,16 @@
   gap: 4px;
   padding: 13px 15px;
   border: 1px solid #d6e5df;
-  border-top: 3px solid #16835d;
+  border-top: 3px solid #107838;
   border-radius: 11px;
-  background: linear-gradient(140deg, #e9f5ff, #fff 82%);
+  background: linear-gradient(140deg, #eaf7e9, #fff 82%);
   box-shadow: 0 5px 14px rgb(27 55 44 / 6%);
 }
 
-.sph-kpis article:nth-child(1) { border-top-color: #3982c5; background: linear-gradient(140deg, #e8f3ff, #fff 82%); }
-.sph-kpis article:nth-child(2) { border-top-color: #1b9b70; background: linear-gradient(140deg, #e5f7ed, #fff 82%); }
-.sph-kpis article:nth-child(3) { border-top-color: #db9a3e; background: linear-gradient(140deg, #fff4df, #fff 82%); }
-.sph-kpis article:nth-child(4) { border-top-color: #8170c7; background: linear-gradient(140deg, #f0edff, #fff 82%); }
+.sph-kpis article:nth-child(1) { border-top-color: #004025; background: linear-gradient(140deg, #edf5ef, #fff 82%); }
+.sph-kpis article:nth-child(2) { border-top-color: #107838; background: linear-gradient(140deg, #eaf7e9, #fff 82%); }
+.sph-kpis article:nth-child(3) { border-top-color: #ffd500; background: linear-gradient(140deg, #fff9d6, #fff 82%); }
+.sph-kpis article:nth-child(4) { border-top-color: #1db233; background: linear-gradient(140deg, #f0f9e9, #fff 82%); }
 .sph-kpis article span { color: #5e746b; font-size: 11px; }
 .sph-kpis article strong { color: #174937; font-size: clamp(22px, 2.2vw, 28px); }
 .sph-kpis article small { color: #75867e; font-size: 10px; }

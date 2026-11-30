@@ -8327,7 +8327,18 @@ def monthly_average_price_range(request: Request, start_date: str, end_date: str
                 date(end.year, end.month, 1).isoformat(),
             ),
         ).fetchall()
+        target_month = date(end.year, end.month, 1)
+        target_rows = con.execute(
+            "SELECT region,target_price_rp_sm3 FROM monthly_average_price_targets "
+            "WHERE month_start=%s",
+            (target_month.isoformat(),),
+        ).fetchall()
 
+    targets = {
+        row["region"]: float(row["target_price_rp_sm3"])
+        for row in target_rows
+        if row["target_price_rp_sm3"] is not None
+    }
     totals = {"sm3": 0.0, "mmbtu": 0.0, "usd": 0.0, "rupiah": 0.0}
     rows = []
     rows_by_period_customer = {
@@ -8531,6 +8542,8 @@ def monthly_average_price_range(request: Request, start_date: str, end_date: str
         return {
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
+            "target_month": target_month.strftime("%Y-%m"),
+            "targets": targets,
             "rows": [],
             "regions": list(region_totals.values()),
             "valid_price_count": valid_price_count,
@@ -8539,6 +8552,8 @@ def monthly_average_price_range(request: Request, start_date: str, end_date: str
     return {
         "start_date": start.isoformat(),
         "end_date": end.isoformat(),
+        "target_month": target_month.strftime("%Y-%m"),
+        "targets": targets,
         "rows": rows,
         "totals": totals,
     }

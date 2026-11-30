@@ -100,12 +100,17 @@ class MemoryAveragePriceRange:
         rupiah_multiplier=None,
         price_active=True,
         month="2026-10",
+        target_rows=None,
+        expected_range=None,
     ):
         self.region = region
         self.customer_key = customer_key
         self.rupiah_multiplier = rupiah_multiplier
         self.price_active = price_active
         self.month = month
+        self.target_rows = target_rows or []
+        self.expected_range = expected_range
+        self.target_query_parameters = None
 
     def __enter__(self):
         return self
@@ -114,11 +119,14 @@ class MemoryAveragePriceRange:
         return False
 
     def execute(self, statement, parameters=None):
+        if "FROM monthly_average_price_targets" in statement:
+            self.target_query_parameters = parameters
+            return SimpleNamespace(fetchall=lambda: self.target_rows)
         if "FROM monthly_average_price_inputs price_inputs" in statement:
             return SimpleNamespace(fetchall=lambda: [])
         if "monthly_average_price_exchange_rates" not in statement:
             raise AssertionError(f"Unexpected SQL in Average Price range test: {statement}")
-        expected_dates = {
+        expected_dates = self.expected_range or {
             "2026-07": ("2026-07-01", "2026-07-31"),
             "2026-09": ("2026-09-01", "2026-09-30"),
             "2026-10": ("2026-10-01", "2026-10-31"),
@@ -289,6 +297,35 @@ class MonthlyRangeTests(unittest.TestCase):
             row["rupiah"] / expected_sm3,
         )
 
+    def test_returns_targets_for_the_month_at_the_end_of_the_range(self):
+        target_rows = [
+            {"region": "JAWA BARAT", "target_price_rp_sm3": 8250},
+            {"region": "JAWA TENGAH", "target_price_rp_sm3": 9430},
+            {"region": "JAWA TIMUR", "target_price_rp_sm3": 7000},
+        ]
+        database = MemoryAveragePriceRange(
+            target_rows=target_rows,
+            expected_range=("2026-10-15", "2026-11-30"),
+        )
+        with patch.object(
+            main,
+            "db",
+            return_value=database,
+        ):
+            result = main.monthly_average_price_range(
+                FakeRequest(),
+                "2026-10-15",
+                "2026-11-30",
+            )
+
+        self.assertEqual(result["target_month"], "2026-11")
+        self.assertEqual(database.target_query_parameters, ("2026-11-01",))
+        self.assertEqual(result["targets"], {
+            "JAWA BARAT": 8250,
+            "JAWA TENGAH": 9430,
+            "JAWA TIMUR": 7000,
+        })
+
     def test_applies_rupiah_multiplier_to_winglok_in_date_range(self):
         with patch.object(
             main,
@@ -431,7 +468,10 @@ class MonthlyRangeTests(unittest.TestCase):
         class IncludesUnpricedCustomer(MemoryAveragePriceRange):
             def execute(self, statement, parameters=None):
                 result = super().execute(statement, parameters)
-                if "FROM monthly_average_price_inputs price_inputs" in statement:
+                if (
+                    "FROM monthly_average_price_inputs price_inputs" in statement
+                    or "FROM monthly_average_price_targets" in statement
+                ):
                     return result
                 rows = result.fetchall()
                 rows.append({
@@ -461,7 +501,10 @@ class MonthlyRangeTests(unittest.TestCase):
         class ExcludesSummaryCustomer(MemoryAveragePriceRange):
             def execute(self, statement, parameters=None):
                 result = super().execute(statement, parameters)
-                if "FROM monthly_average_price_inputs price_inputs" in statement:
+                if (
+                    "FROM monthly_average_price_inputs price_inputs" in statement
+                    or "FROM monthly_average_price_targets" in statement
+                ):
                     return result
                 rows = result.fetchall()
                 rows[0]["include_in_summary"] = False
@@ -576,7 +619,10 @@ class MonthlyRangeTests(unittest.TestCase):
     def test_does_not_use_workbook_overrides_without_required_conversions(self):
         class WorkbookTotalsWithoutConversions(MemoryAveragePriceRange):
             def execute(self, statement, parameters=None):
-                if "FROM monthly_average_price_inputs price_inputs" in statement:
+                if (
+                    "FROM monthly_average_price_inputs price_inputs" in statement
+                    or "FROM monthly_average_price_targets" in statement
+                ):
                     return SimpleNamespace(fetchall=lambda: [])
                 result = super().execute(statement, parameters)
                 row = result.fetchall()[0]
@@ -609,6 +655,8 @@ class MonthlyRangeTests(unittest.TestCase):
     def test_ignores_full_month_overrides_for_a_partial_date_range(self):
         class PartialWorkbookAveragePriceRange(MemoryAveragePriceRange):
             def execute(self, statement, parameters=None):
+                if "FROM monthly_average_price_targets" in statement:
+                    return SimpleNamespace(fetchall=lambda: [])
                 if "FROM monthly_average_price_inputs price_inputs" in statement:
                     return SimpleNamespace(fetchall=lambda: [])
                 return SimpleNamespace(fetchall=lambda: [{
@@ -647,7 +695,10 @@ class MonthlyRangeTests(unittest.TestCase):
         class RupiahAveragePriceRange(MemoryAveragePriceRange):
             def execute(self, statement, parameters=None):
                 result = super().execute(statement, parameters)
-                if "FROM monthly_average_price_inputs price_inputs" in statement:
+                if (
+                    "FROM monthly_average_price_inputs price_inputs" in statement
+                    or "FROM monthly_average_price_targets" in statement
+                ):
                     return result
                 rows = result.fetchall()
                 rows[0]["price_unit"] = "IDR_SM3"
