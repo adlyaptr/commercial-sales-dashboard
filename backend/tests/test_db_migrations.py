@@ -10,16 +10,28 @@ import db
 class MigrationConnection:
     def __init__(self, columns):
         self.columns = set(columns)
+        self.nullability = {column: "NO" for column in columns}
         self.statements = []
 
     def execute(self, statement, parameters=None):
         self.statements.append(statement)
         if "information_schema.COLUMNS" in statement:
             return SimpleNamespace(
-                fetchall=lambda: [{"COLUMN_NAME": column} for column in self.columns]
+                fetchall=lambda: [
+                    {
+                        "COLUMN_NAME": column,
+                        "IS_NULLABLE": self.nullability.get(column, "NO"),
+                    }
+                    for column in self.columns
+                ]
             )
+        if "MODIFY COLUMN" in statement:
+            column_name = statement.split("MODIFY COLUMN ", 1)[1].split()[0]
+            self.nullability[column_name] = "YES"
+            return SimpleNamespace()
         column_name = statement.split("ADD COLUMN ", 1)[1].split()[0]
         self.columns.add(column_name)
+        self.nullability[column_name] = "YES" if " NULL" in statement else "NO"
         return SimpleNamespace()
 
 
@@ -100,6 +112,29 @@ class DatabaseMigrationTests(unittest.TestCase):
         self.assertEqual(
             sum("ALTER TABLE sph_proposals" in statement for statement in connection.statements),
             1,
+        )
+
+    def test_sph_mmbtu_volume_migration_makes_existing_columns_nullable(self):
+        connection = MigrationConnection({"volume_min", "volume_max"})
+
+        db._ensure_sph_mmbtu_volume_columns_nullable(connection)
+
+        self.assertEqual(connection.nullability["volume_min"], "YES")
+        self.assertEqual(connection.nullability["volume_max"], "YES")
+        self.assertEqual(
+            sum("MODIFY COLUMN" in statement for statement in connection.statements),
+            2,
+        )
+
+    def test_sph_mmbtu_volume_migration_preserves_nullable_columns(self):
+        connection = MigrationConnection({"volume_min", "volume_max"})
+        connection.nullability.update({"volume_min": "YES", "volume_max": "YES"})
+
+        db._ensure_sph_mmbtu_volume_columns_nullable(connection)
+
+        self.assertEqual(
+            sum("MODIFY COLUMN" in statement for statement in connection.statements),
+            0,
         )
 
 

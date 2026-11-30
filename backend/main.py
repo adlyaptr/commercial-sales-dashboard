@@ -2369,7 +2369,7 @@ def _sph_validate_offer_details(value):
     return json.dumps(normalized, ensure_ascii=False)
 
 
-def _sph_optional_sm3_volume(value, label):
+def _sph_optional_volume(value, label):
     if value in (None, ""):
         return None
     try:
@@ -2421,14 +2421,12 @@ def _sph_validate_proposal(payload):
     try:
         proposal_date = date.fromisoformat(str(payload.get("proposalDate", "")))
         numeric_fields = (
-            payload.get("volumeMin"),
-            payload.get("volumeMax"),
             payload.get("priceUsd"),
             payload.get("topPercent", 90),
         )
         if any(isinstance(value, bool) for value in numeric_fields):
             raise InvalidOperation
-        volume_min, volume_max, price_usd, top_percent = (
+        price_usd, top_percent = (
             Decimal(str(value)) for value in numeric_fields
         )
         due_value = payload.get("dueDay", 20)
@@ -2444,13 +2442,10 @@ def _sph_validate_proposal(payload):
         payload.get("contractDurationUnit", "year"),
     )
     if (
-        not all(value.is_finite() for value in (volume_min, volume_max, price_usd, top_percent))
+        not all(value.is_finite() for value in (price_usd, top_percent))
         or any(value.normalize().as_tuple().exponent < -2 for value in (
-            volume_min, volume_max, price_usd, top_percent
+            price_usd, top_percent
         ))
-        or volume_min <= 0
-        or volume_max < volume_min
-        or volume_max > Decimal("99999999999999.99")
         or price_usd <= 0
         or price_usd > Decimal("9999999999.99")
         or not 0 <= top_percent <= 100
@@ -2478,18 +2473,41 @@ def _sph_validate_proposal(payload):
         payload.get("startDate"),
         payload.get("endDate"),
     )
-    volume_min_sm3 = _sph_optional_sm3_volume(
+    volume_min = _sph_optional_volume(
+        payload.get("volumeMin"),
+        "Vol Min/MMBTU",
+    )
+    volume_max = _sph_optional_volume(
+        payload.get("volumeMax"),
+        "Vol Max/MMBTU",
+    )
+    volume_min_sm3 = _sph_optional_volume(
         payload.get("volumeMinSm3"),
         "Vol Min/Sm³",
     )
-    volume_max_sm3 = _sph_optional_sm3_volume(
+    volume_max_sm3 = _sph_optional_volume(
         payload.get("volumeMaxSm3"),
         "Vol Max/Sm³",
     )
+    if (volume_min is None) != (volume_max is None):
+        raise HTTPException(
+            status_code=400,
+            detail="Isi kedua nilai Vol Min dan Vol Max untuk MMBTU, atau kosongkan keduanya.",
+        )
     if (volume_min_sm3 is None) != (volume_max_sm3 is None):
         raise HTTPException(
             status_code=400,
             detail="Isi kedua nilai Vol Min/Sm³ dan Vol Max/Sm³, atau kosongkan keduanya.",
+        )
+    if volume_min is None and volume_min_sm3 is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Isi volume minimum dan maksimum dalam MMBTU atau Sm³.",
+        )
+    if volume_min is not None and volume_max < volume_min:
+        raise HTTPException(
+            status_code=400,
+            detail="Vol Max tidak boleh lebih kecil dari Vol Min.",
         )
     if volume_min_sm3 is not None and volume_max_sm3 < volume_min_sm3:
         raise HTTPException(
@@ -2622,7 +2640,8 @@ def sph_list_proposals(request: Request):
     query = (
         "SELECT p.id,p.proposal_number AS number,c.customer_name AS customerName,"
         "p.proposal_date AS proposalDate,p.volume_min AS volumeMin,"
-        "p.volume_max AS volumeMax,p.price_usd AS priceUsd,p.top_percent AS topPercent,"
+        "p.volume_max AS volumeMax,p.volume_min_sm3 AS volumeMinSm3,"
+        "p.volume_max_sm3 AS volumeMaxSm3,p.price_usd AS priceUsd,p.top_percent AS topPercent,"
         "p.status,p.version,p.start_date AS startDate,p.end_date AS endDate,"
         "p.actual_volume AS actualVolume,p.updated_at AS updatedAt "
         "FROM sph_proposals p JOIN sph_customers c ON c.customer_key=p.customer_key "
@@ -2641,8 +2660,11 @@ def sph_list_proposals(request: Request):
             if proposal[key] is not None:
                 proposal[key] = proposal[key].isoformat()
         proposal["updatedAt"] = proposal["updatedAt"].isoformat()
-        for key in ("volumeMin", "volumeMax", "priceUsd", "topPercent", "actualVolume"):
-            if proposal[key] is not None:
+        for key in (
+            "volumeMin", "volumeMax", "volumeMinSm3", "volumeMaxSm3",
+            "priceUsd", "topPercent", "actualVolume",
+        ):
+            if proposal.get(key) is not None:
                 proposal[key] = float(proposal[key])
         proposals.append(_sph_add_contract_metadata(proposal))
     return proposals
@@ -3004,7 +3026,8 @@ async def sph_proposal_action(proposal_id: int, request: Request):
                 "UPDATE sph_proposals SET actual_volume=%s,updated_at=%s WHERE id=%s",
                 (actual_volume, now, proposal_id),
             )
-            message = f"Mencatat volume aktual {actual_volume:g} MMBTU."
+            actual_volume_unit = "MMBTU" if proposal.get("volumeMin") is not None else "Sm³"
+            message = f"Mencatat volume aktual {actual_volume:g} {actual_volume_unit}."
         else:
             raise HTTPException(status_code=409, detail="Tindakan tidak sesuai dengan status SPH.")
         if allowed_actor_roles is not None:
@@ -3622,9 +3645,16 @@ def _sph_generate_term_description_pdf(proposal, inline=False):
         formatted = f"{value:,.2f}".rstrip("0").rstrip(".")
         return formatted.replace(",", "\0").replace(".", ",").replace("\0", ".")
 
+    uses_sm3_volume = (
+        proposal.get("volumeMinSm3") is not None
+        and proposal.get("volumeMaxSm3") is not None
+    )
+    volume_min = proposal["volumeMinSm3"] if uses_sm3_volume else proposal["volumeMin"]
+    volume_max = proposal["volumeMaxSm3"] if uses_sm3_volume else proposal["volumeMax"]
+    volume_unit = "Sm³" if uses_sm3_volume else "MMBTU"
     volume = (
-        f"{format_volume(proposal['volumeMin'])}–{format_volume(proposal['volumeMax'])} "
-        "MMBTU per hari"
+        f"{format_volume(volume_min)}–{format_volume(volume_max)} "
+        f"{volume_unit} per hari"
     )
     if proposal.get("volumeDetails"):
         volume = proposal["volumeDetails"]

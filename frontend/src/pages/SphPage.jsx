@@ -319,8 +319,8 @@ function formFromProposal(proposal) {
         customerName: proposal.customerName || '',
         address: [proposal.addressLine1, proposal.addressLine2].filter(Boolean).join('\n'),
         proposalDate: proposal.proposalDate || '',
-        volumeMin: proposal.volumeMin,
-        volumeMax: proposal.volumeMax,
+        volumeMin: proposal.volumeMin ?? '',
+        volumeMax: proposal.volumeMax ?? '',
         volumeMinSm3: proposal.volumeMinSm3 ?? '',
         volumeMaxSm3: proposal.volumeMaxSm3 ?? '',
         priceUsd: proposal.priceUsd,
@@ -383,6 +383,19 @@ function formatNumber(value, digits = 0) {
     }).format(value);
 }
 
+function proposalVolume(proposal) {
+    const usesSm3 = proposal.volumeMinSm3 != null && proposal.volumeMaxSm3 != null;
+    return {
+        min: usesSm3 ? proposal.volumeMinSm3 : proposal.volumeMin,
+        max: usesSm3 ? proposal.volumeMaxSm3 : proposal.volumeMax,
+        unit: usesSm3 ? 'Sm³' : 'MMBTU',
+    };
+}
+
+function contractVolumeUnit(proposal) {
+    return proposal.volumeMin != null ? 'MMBTU' : 'Sm³';
+}
+
 function formatUpdatedAt(value) {
     if (!value) return '—';
     const updatedAt = new Date(value);
@@ -405,8 +418,8 @@ function SphPaperPreview({ form }) {
         customerName: form.customerName,
         ...addressFields(form.address),
         proposalDate: form.proposalDate,
-        volumeMin: form.volumeMin,
-        volumeMax: form.volumeMax,
+        volumeMin: form.volumeMin === '' ? null : form.volumeMin,
+        volumeMax: form.volumeMax === '' ? null : form.volumeMax,
         volumeMinSm3: form.volumeMinSm3 === '' ? null : form.volumeMinSm3,
         volumeMaxSm3: form.volumeMaxSm3 === '' ? null : form.volumeMaxSm3,
         priceUsd: form.priceUsd,
@@ -753,8 +766,8 @@ export default function SphPage({ user, onLogout }) {
                 ? form.standardOtherTerms
                 : form.otherTerms,
             ...addressFields(form.address),
-            volumeMin: Number(form.volumeMin),
-            volumeMax: Number(form.volumeMax),
+            volumeMin: form.volumeMin === '' ? null : Number(form.volumeMin),
+            volumeMax: form.volumeMax === '' ? null : Number(form.volumeMax),
             volumeMinSm3: form.volumeMinSm3 === '' ? null : Number(form.volumeMinSm3),
             volumeMaxSm3: form.volumeMaxSm3 === '' ? null : Number(form.volumeMaxSm3),
             priceUsd: Number(form.priceUsd),
@@ -853,7 +866,9 @@ export default function SphPage({ user, onLogout }) {
     const inProcessStatuses = new Set(['draft', 'review', 'approved', 'sent', 'negotiation']);
     const inProcessProposals = proposals.filter((item) => inProcessStatuses.has(item.status));
     const monthlyPotential = inProcessProposals.reduce(
-        (total, item) => total + Number(item.volumeMin || 0) * Number(item.priceUsd || 0),
+        (total, item) => total + (
+            item.volumeMin == null ? 0 : Number(item.volumeMin) * Number(item.priceUsd || 0)
+        ),
         0,
     );
     const submittedProposals = proposals.filter(
@@ -933,7 +948,7 @@ export default function SphPage({ user, onLogout }) {
                                 <article>
                                     <span>Potensi per bulan (USD)</span>
                                     <strong>{formatNumber(monthlyPotential)}</strong>
-                                    <small>Pada volume minimum</small>
+                                    <small>Hanya SPH dengan volume MMBTU</small>
                                 </article>
                                 <article>
                                     <span>Menunggu approval</span>
@@ -1033,11 +1048,7 @@ export default function SphPage({ user, onLogout }) {
                                         </thead>
                                         <tbody>
                                             {visibleProposals.map((item) => {
-                                                const usesSm3Volume = item.volumeMinSm3 != null
-                                                    && item.volumeMaxSm3 != null;
-                                                const volumeMin = usesSm3Volume ? item.volumeMinSm3 : item.volumeMin;
-                                                const volumeMax = usesSm3Volume ? item.volumeMaxSm3 : item.volumeMax;
-                                                const volumeUnit = usesSm3Volume ? 'Sm³' : 'MMBTU';
+                                                const volume = proposalVolume(item);
 
                                                 return (
                                                     <tr key={item.id}>
@@ -1048,10 +1059,14 @@ export default function SphPage({ user, onLogout }) {
                                                         </td>
                                                         <td>{item.customerName}</td>
                                                         <td className="sph-number-cell">
-                                                            {formatNumber(volumeMin)} - {formatNumber(volumeMax)} {volumeUnit}
+                                                            {formatNumber(volume.min)} - {formatNumber(volume.max)} {volume.unit}
                                                         </td>
                                                         <td className="sph-number-cell">{formatNumber(item.priceUsd, 2)}</td>
-                                                        <td className="sph-number-cell">{formatNumber(Number(item.volumeMin) * Number(item.priceUsd))}</td>
+                                                        <td className="sph-number-cell">
+                                                            {item.volumeMin == null
+                                                                ? '—'
+                                                                : formatNumber(Number(item.volumeMin) * Number(item.priceUsd))}
+                                                        </td>
                                                         <td><span className={`sph-status sph-status-pill ${item.status}`}>{statusLabels[item.status]}</span></td>
                                                         <td className="sph-updated-cell">{formatUpdatedAt(item.updatedAt)}</td>
                                                         <td>
@@ -1076,15 +1091,21 @@ export default function SphPage({ user, onLogout }) {
                                     <h2>KONTRAK AKTIF: REALISASI DAN MINIMUM TOP</h2>
                                     <p>Bandingkan realisasi tercatat dengan ambang TOP dan volume minimum kontrak.</p>
                                 </div>
-                                <span>Volume MMBTU/hari</span>
+                                <span>Volume sesuai satuan SPH/hari</span>
                             </div>
                             {activeProposals.length === 0 ? (
                                 <p className="sph-empty">Belum ada kontrak aktif.</p>
                             ) : (
                                 <div className="sph-active-contract-list">
                                     {activeProposals.map((item) => {
-                                        const minimum = Number(item.volumeMin || 0);
-                                        const maximum = Number(item.volumeMax || minimum);
+                                        const usesSm3ForTracking = item.volumeMin == null;
+                                        const volumeUnit = contractVolumeUnit(item);
+                                        const minimum = Number(
+                                            usesSm3ForTracking ? item.volumeMinSm3 : item.volumeMin,
+                                        );
+                                        const maximum = Number(
+                                            (usesSm3ForTracking ? item.volumeMaxSm3 : item.volumeMax) || minimum,
+                                        );
                                         const top = minimum * Number(item.topPercent || 0) / 100;
                                         const actual = item.actualVolume == null ? null : Number(item.actualVolume);
                                         const scale = Math.max(maximum, actual || 0, 1);
@@ -1115,7 +1136,7 @@ export default function SphPage({ user, onLogout }) {
                                                             <strong className={belowTop ? 'below-top' : 'meets-top'}>
                                                                 {belowTop ? 'Di bawah TOP' : 'Mencapai TOP'}
                                                             </strong>
-                                                            <span>Realisasi {formatNumber(actual)} MMBTU/hari · TOP {formatNumber(top)} MMBTU/hari</span>
+                                                            <span>Realisasi {formatNumber(actual)} {volumeUnit}/hari · TOP {formatNumber(top)} {volumeUnit}/hari</span>
                                                         </>
                                                     )}
                                                 </div>
@@ -1170,12 +1191,12 @@ export default function SphPage({ user, onLogout }) {
                                 <div className="sph-form-section">
                                     <h3>{isTermTemplate ? 'Volume dan Harga CNG' : 'Volume dan harga'}</h3>
                                     <div className="sph-form-grid">
-                                        <TextField label={isTermTemplate ? 'Volume minimum internal (MMBTU/hari) *' : 'Volume minimum (MMBTU/hari) *'} name="volumeMin" type="number" min="0.01" step="0.01" value={form.volumeMin} onChange={updateField} required />
-                                        <TextField label={isTermTemplate ? 'Volume maksimum internal (MMBTU/hari) *' : 'Volume maksimum (MMBTU/hari) *'} name="volumeMax" type="number" min="0.01" step="0.01" value={form.volumeMax} onChange={updateField} required />
+                                        <TextField label={isTermTemplate ? 'Volume minimum internal (MMBTU/hari) *' : 'Volume minimum (MMBTU/hari)'} name="volumeMin" type="number" min="0.01" step="0.01" value={form.volumeMin} onChange={updateField} required={isTermTemplate} />
+                                        <TextField label={isTermTemplate ? 'Volume maksimum internal (MMBTU/hari) *' : 'Volume maksimum (MMBTU/hari)'} name="volumeMax" type="number" min="0.01" step="0.01" value={form.volumeMax} onChange={updateField} required={isTermTemplate} />
                                         {!isTermTemplate && (
                                             <>
-                                                <TextField label="Vol Min (Sm³) (opsional)" name="volumeMinSm3" type="number" min="0.01" step="0.01" value={form.volumeMinSm3} onChange={updateField} />
-                                                <TextField label="Vol Max (Sm³) (opsional)" name="volumeMaxSm3" type="number" min="0.01" step="0.01" value={form.volumeMaxSm3} onChange={updateField} />
+                                                <TextField label="Volume minimum (Sm³/hari) (opsional)" name="volumeMinSm3" type="number" min="0.01" step="0.01" value={form.volumeMinSm3} onChange={updateField} />
+                                                <TextField label="Volume maksimum (Sm³/hari) (opsional)" name="volumeMaxSm3" type="number" min="0.01" step="0.01" value={form.volumeMaxSm3} onChange={updateField} />
                                             </>
                                         )}
                                         <TextField label="Harga (USD/MMBTU) *" name="priceUsd" type="number" min="0.01" step="0.01" value={form.priceUsd} onChange={updateField} required />
@@ -1184,7 +1205,7 @@ export default function SphPage({ user, onLogout }) {
                                     <p className="sph-form-hint">
                                         {isTermTemplate
                                             ? 'PDF memakai Rincian Volume. Jika Rincian Harga sudah mencantumkan harga dasar, nilainya tidak ditambahkan ulang. Produk dan penjual tetap.'
-                                            : 'Semua penawaran memerlukan persetujuan Commercial Head; Admin dapat menyetujui sebagai pengganti.'}
+                                            : 'Isi volume minimum dan maksimum pada salah satu satuan saja: MMBTU atau Sm³. Semua penawaran memerlukan persetujuan Commercial Head.'}
                                     </p>
                                 </div>
                                 <div className="sph-form-section">
@@ -1330,7 +1351,12 @@ export default function SphPage({ user, onLogout }) {
                                     <span className={`sph-status ${proposal.status}`}>{statusLabels[proposal.status]}</span>
                                 </div>
                                 <div className="sph-process-summary">
-                                    <div><span>Volume</span><strong>{formatNumber(proposal.volumeMin)}–{formatNumber(proposal.volumeMax)} MMBTU/hari</strong></div>
+                                    <div>
+                                        <span>Volume</span>
+                                        <strong>
+                                            {formatNumber(proposalVolume(proposal).min)}–{formatNumber(proposalVolume(proposal).max)} {proposalVolume(proposal).unit}/hari
+                                        </strong>
+                                    </div>
                                     <div><span>Harga</span><strong>USD {formatNumber(proposal.priceUsd, 2)}/MMBTU</strong></div>
                                     <div><span>TOP</span><strong>{formatNumber(proposal.topPercent, 2)}%</strong></div>
                                     <div><span>Periode kontrak</span><strong>{formatUpdatedAt(proposal.startDate)} – {formatUpdatedAt(proposal.endDate)}</strong></div>
@@ -1500,12 +1526,12 @@ export default function SphPage({ user, onLogout }) {
                                     )}
                                     {proposal.status === 'active' && isAdmin && (
                                         <div className="sph-return-action">
-                                            <input type="number" min="0" step="0.01" value={actualVolume} onChange={(event) => setActualVolume(event.target.value)} placeholder="Volume aktual MMBTU/hari" />
+                                            <input type="number" min="0" step="0.01" value={actualVolume} onChange={(event) => setActualVolume(event.target.value)} placeholder={`Volume aktual ${contractVolumeUnit(proposal)}/hari`} />
                                             <button className="sph-secondary" type="button" disabled={busy || actualVolume === ''} onClick={() => performAction('record_actual', { actualVolume: Number(actualVolume) })}>Catat realisasi</button>
                                         </div>
                                     )}
                                     {proposal.status === 'active' && (
-                                        <span className="sph-actual-volume">Realisasi tercatat: {formatNumber(proposal.actualVolume)} MMBTU/hari</span>
+                                        <span className="sph-actual-volume">Realisasi tercatat: {formatNumber(proposal.actualVolume)} {contractVolumeUnit(proposal)}/hari</span>
                                     )}
                                     <a className="sph-secondary sph-pdf-link" href={`/api/sph/proposals/${proposal.id}/pdf`}>Unduh PDF{proposal.status === 'draft' ? ' · Draft' : ''}</a>
                                 </div>

@@ -47,6 +47,22 @@ def _ensure_sph_sm3_volume_columns(connection):
             )
 
 
+def _ensure_sph_mmbtu_volume_columns_nullable(connection):
+    columns = connection.execute(
+        """
+        SELECT COLUMN_NAME, IS_NULLABLE FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sph_proposals'
+          AND COLUMN_NAME IN ('volume_min', 'volume_max')
+        """
+    ).fetchall()
+    for column in columns:
+        if column["IS_NULLABLE"] == "NO":
+            column_name = column["COLUMN_NAME"]
+            connection.execute(
+                f"ALTER TABLE sph_proposals MODIFY COLUMN {column_name} DECIMAL(16,2) NULL"
+            )
+
+
 def _ensure_customer_off_date_column(connection):
     columns = connection.execute(
         """
@@ -71,6 +87,7 @@ def initialize_database(connection_factory, app_username, app_password):
         _ensure_sph_contract_date_columns(con)
         _ensure_sph_offer_details_column(con)
         _ensure_sph_sm3_volume_columns(con)
+        _ensure_sph_mmbtu_volume_columns_nullable(con)
         _ensure_customer_off_date_column(con)
 
         con.execute(

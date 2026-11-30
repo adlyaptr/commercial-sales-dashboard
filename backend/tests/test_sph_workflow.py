@@ -299,6 +299,8 @@ class SphWorkflowTests(unittest.TestCase):
                 "proposalDate": date(2026, 11, 1),
                 "volumeMin": 100,
                 "volumeMax": 200,
+                "volumeMinSm3": None,
+                "volumeMaxSm3": None,
                 "priceUsd": 14,
                 "topPercent": 90,
                 "status": "review",
@@ -313,8 +315,10 @@ class SphWorkflowTests(unittest.TestCase):
                 "number": "SPH-2026-10-MKT-002",
                 "customerName": "Customer B",
                 "proposalDate": date(2026, 10, 1),
-                "volumeMin": 120,
-                "volumeMax": 220,
+                "volumeMin": None,
+                "volumeMax": None,
+                "volumeMinSm3": 1200,
+                "volumeMaxSm3": 2200,
                 "priceUsd": 15,
                 "topPercent": 90,
                 "status": "active",
@@ -327,6 +331,7 @@ class SphWorkflowTests(unittest.TestCase):
         ]
         proposals = main.sph_list_proposals(request)
         self.assertEqual([proposal["status"] for proposal in proposals], ["review", "active"])
+        self.assertEqual(proposals[1]["volumeMinSm3"], 1200.0)
         self.assertNotIn("WHERE p.status='review'", self.database.list_query)
 
         proposal = main.sph_get_proposal(7, request)
@@ -403,7 +408,7 @@ class SphWorkflowTests(unittest.TestCase):
             main._sph_validate_proposal(proposal)
         self.assertEqual(error.exception.status_code, 400)
 
-    def test_proposal_validation_accepts_optional_sm3_volumes_as_a_pair(self):
+    def test_proposal_validation_accepts_either_volume_unit_as_a_complete_pair(self):
         proposal = {
             "proposalNumber": "SPH-2026-11-MKT-021",
             "customerName": "Customer A",
@@ -415,6 +420,8 @@ class SphWorkflowTests(unittest.TestCase):
         validated = main._sph_validate_proposal(proposal)
         self.assertIsNone(validated["volume_min_sm3"])
         self.assertIsNone(validated["volume_max_sm3"])
+        self.assertEqual(validated["volume_min"], Decimal("100"))
+        self.assertEqual(validated["volume_max"], Decimal("200"))
 
         proposal["volumeMinSm3"] = 2680.5
         proposal["volumeMaxSm3"] = 5361
@@ -422,11 +429,32 @@ class SphWorkflowTests(unittest.TestCase):
         self.assertEqual(validated["volume_min_sm3"], Decimal("2680.5"))
         self.assertEqual(validated["volume_max_sm3"], Decimal("5361"))
 
+        proposal["volumeMaxSm3"] = 2000
+        with self.assertRaises(main.HTTPException) as error:
+            main._sph_validate_proposal(proposal)
+        self.assertEqual(error.exception.status_code, 400)
+        proposal["volumeMaxSm3"] = 5361
+
+        proposal["volumeMin"] = None
+        proposal["volumeMax"] = None
+        validated = main._sph_validate_proposal(proposal)
+        self.assertIsNone(validated["volume_min"])
+        self.assertIsNone(validated["volume_max"])
+
+        proposal["volumeMinSm3"] = None
         proposal["volumeMaxSm3"] = ""
         with self.assertRaises(main.HTTPException) as error:
             main._sph_validate_proposal(proposal)
         self.assertEqual(error.exception.status_code, 400)
 
+        proposal["volumeMinSm3"] = None
+        proposal["volumeMaxSm3"] = None
+        with self.assertRaises(main.HTTPException) as error:
+            main._sph_validate_proposal(proposal)
+        self.assertEqual(error.exception.status_code, 400)
+
+        proposal["volumeMin"] = 100
+        proposal["volumeMax"] = 200
         proposal["volumeMaxSm3"] = 2000
         with self.assertRaises(main.HTTPException) as error:
             main._sph_validate_proposal(proposal)
@@ -1012,6 +1040,8 @@ class SphWorkflowTests(unittest.TestCase):
             )
 
         self.database.row.update({
+            "volumeMin": None,
+            "volumeMax": None,
             "volumeMinSm3": 1000,
             "volumeMaxSm3": 2000,
         })
@@ -1022,6 +1052,8 @@ class SphWorkflowTests(unittest.TestCase):
         self.assertEqual(sm3_table[1], ["1.000", "2.000", "14.00"])
 
         self.database.row.update({
+            "volumeMin": 100,
+            "volumeMax": 200,
             "volumeMinSm3": None,
             "volumeMaxSm3": None,
         })
