@@ -96,33 +96,39 @@ def parse_daily_sales_email(raw_message, allowed_sender):
     if sender != allowed_sender or not _is_daily_report(subject) or not message_id:
         return None
 
+    excel_attachments = []
     attachments = []
     for part in message.walk():
         if part.is_multipart():
             continue
         filename = decode_value(part.get_filename()).strip()
+        if not filename.lower().endswith((".xlsx", ".xlsm")):
+            continue
+        excel_attachments.append(filename)
         normalized_filename = re.sub(r"[_-]+", " ", filename).lower()
-        if (
-            not filename.lower().endswith((".xlsx", ".xlsm"))
-            or "daily sales" not in normalized_filename
-        ):
+        if "daily sales" not in normalized_filename:
             continue
-        content = part.get_payload(decode=True)
-        if not content:
-            continue
+        content = part.get_payload(decode=True) or b""
         if len(content) > MAX_ATTACHMENT_BYTES:
             raise ValueError(
                 f"Lampiran {filename} melebihi batas ukuran 30 MB."
             )
         attachments.append({"filename": filename, "content": content})
 
-    return {
+    result = {
         "message_id": message_id,
         "subject": subject,
         "date": message.get("Date", ""),
         "sender": sender,
         "attachments": attachments,
     }
+    if not attachments:
+        result["attachment_error"] = (
+            "Email tidak memiliki lampiran Excel (.xlsx atau .xlsm)."
+            if not excel_attachments
+            else "Nama lampiran Excel tidak memuat 'Daily Sales'."
+        )
+    return result
 
 
 def _message_size(response):

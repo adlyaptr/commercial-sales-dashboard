@@ -137,12 +137,21 @@ export default function DailyPage() {
                     .sort();
                 const latestImportedDate =
                     importedReportDates[importedReportDates.length - 1];
-                const failedDetails = (result.failed ?? [])
+                const failedEmails = result.failed ?? [];
+                const failedDetails = failedEmails
                     .map((item) => item.message)
                     .join(' ');
+                const allEmailsFailed = failedEmails.length > 0
+                    && (result.imported ?? []).length === 0;
                 setEmailSyncStatus({
-                    bad: (result.failed ?? []).length > 0,
-                    text: [result.message, importedDetails, failedDetails]
+                    bad: failedEmails.length > 0,
+                    text: [
+                        allEmailsFailed
+                            ? 'Email Planner ditemukan, tetapi impor gagal.'
+                            : result.message,
+                        importedDetails,
+                        failedDetails,
+                    ]
                         .filter(Boolean)
                         .join(' '),
                 });

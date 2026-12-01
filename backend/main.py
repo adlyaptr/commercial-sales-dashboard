@@ -4358,14 +4358,19 @@ def sync_daily_sales_email(request: Request):
         try:
             if email_item.get("error"):
                 raise ValueError(email_item["error"])
+            if email_item.get("attachment_error"):
+                raise ValueError(email_item["attachment_error"])
             attachments = email_item.get("attachments", [])
             if len(attachments) != 1:
                 raise ValueError(
-                    "Email harus memiliki tepat satu lampiran Excel Daily Sales."
+                    f"Ditemukan {len(attachments)} lampiran Excel Daily Sales; "
+                    "email harus memiliki tepat satu."
                 )
 
             attachment = attachments[0]
             content = attachment["content"]
+            if not content:
+                raise ValueError("Lampiran Excel Daily Sales kosong.")
             validated = validate_email_daily_sales_workbook(content)
             report_date = daily_report_date_from_subject(subject)
             if not validated["start_date"] <= report_date.isoformat() <= validated["end_date"]:

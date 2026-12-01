@@ -169,6 +169,42 @@ class YahooImapEmailParsingTests(unittest.TestCase):
         )
 
         self.assertEqual(parsed["attachments"], [])
+        self.assertEqual(
+            parsed["attachment_error"],
+            "Nama lampiran Excel tidak memuat 'Daily Sales'.",
+        )
+
+    def test_reports_when_email_has_no_excel_attachment(self):
+        parsed = yahoo_imap.parse_daily_sales_email(
+            build_message(filename=None),
+            "reethauplanner@gmail.com",
+        )
+
+        self.assertEqual(
+            parsed["attachment_error"],
+            "Email tidak memiliki lampiran Excel (.xlsx atau .xlsm).",
+        )
+
+    def test_keeps_empty_daily_sales_attachment_for_specific_validation(self):
+        message = EmailMessage()
+        message["From"] = "reethauplanner@gmail.com"
+        message["Subject"] = "Daily Report Tanggal 09 November 2026"
+        message["Message-ID"] = "<empty-daily-report@example.com>"
+        message.set_content("Daily sales report")
+        message.add_attachment(
+            b"",
+            maintype="application",
+            subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            filename="Daily Sales.xlsx",
+        )
+
+        parsed = yahoo_imap.parse_daily_sales_email(
+            message.as_bytes(),
+            "reethauplanner@gmail.com",
+        )
+
+        self.assertEqual(len(parsed["attachments"]), 1)
+        self.assertEqual(parsed["attachments"][0]["content"], b"")
 
     def test_subject_match_allows_reply_prefix(self):
         parsed = yahoo_imap.parse_daily_sales_email(
@@ -377,6 +413,35 @@ class YahooDailySalesSyncTests(unittest.TestCase):
         self.assertFalse(result["enabled"])
         self.assertEqual(result["imported"], [])
         fetch.assert_not_called()
+
+    def test_sync_reports_the_number_of_daily_sales_attachments(self):
+        email_item = {
+            "message_id": "<multiple-daily-sales@example.com>",
+            "subject": "Daily Report Tanggal 09 November 2026",
+            "attachments": [
+                {"filename": "Daily Sales.xlsx", "content": b"first"},
+                {"filename": "Daily Sales Rev.xlsx", "content": b"second"},
+            ],
+        }
+        connection = SimpleNamespace(
+            execute=lambda *_args: SimpleNamespace(fetchall=lambda: []),
+        )
+
+        with (
+            patch.object(main, "require_login"),
+            patch.object(main, "YAHOO_SYNC_ENABLED", True),
+            patch.object(main, "db", side_effect=lambda: nullcontext(connection)),
+            patch.object(main, "fetch_daily_sales_emails", return_value=[email_item]),
+            patch.object(main, "_claim_email_import", return_value="message-hash"),
+            patch.object(main, "_finish_email_import"),
+            patch.object(main.logger, "exception"),
+        ):
+            result = main.sync_daily_sales_email(SimpleNamespace())
+
+        self.assertEqual(
+            result["failed"][0]["message"],
+            "Ditemukan 2 lampiran Excel Daily Sales; email harus memiliki tepat satu.",
+        )
 
     def test_sync_failure_does_not_expose_customer_mapping_details(self):
         report_date = main.date(2026, 11, 9)
