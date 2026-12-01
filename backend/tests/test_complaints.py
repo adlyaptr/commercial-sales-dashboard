@@ -1139,6 +1139,7 @@ class HomeSummaryTests(unittest.TestCase):
             ],
         }
         with (
+            patch.object(main, "_business_today", return_value=date(2026, 11, 24)),
             patch.object(main, "db", return_value=database),
             patch.object(main, "get_sales_order_data", return_value=sales_orders),
         ):
@@ -1229,6 +1230,7 @@ class HomeSummaryTests(unittest.TestCase):
             "2026-11-16": [{"customer": "KHT Customer", "so": 999}],
         }
         with (
+            patch.object(main, "_business_today", return_value=date(2026, 11, 24)),
             patch.object(main, "db", return_value=database),
             patch.object(main, "get_sales_order_data", return_value=sales_orders),
         ):
