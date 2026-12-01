@@ -350,6 +350,13 @@ const parseExchangeRate = (value) => {
     const parsed = Number(normalized);
     return Number.isSafeInteger(parsed) ? parsed : null;
 };
+const parseAveragePriceFactor = (value) => {
+    const normalized = String(value ?? '').trim().replace(',', '.');
+    if (!normalized) return 0;
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return null;
+    const parsed = Number(normalized);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+};
 
 const comparisonChartOptions = {
     responsive: true,
@@ -608,6 +615,19 @@ export default function WeeklyAveragePricePage() {
             setError('Kurs harus berupa angka bulat. Contoh: 18.069 berarti Rp18.069 per USD.');
             return;
         }
+        const operatorFactors = Object.fromEntries(operators.map((operator) => [
+            operator,
+            parseAveragePriceFactor(nextReport.operator_factors[operator]),
+        ]));
+        const invalidFactorOperator = operators.find(
+            (operator) => operatorFactors[operator] == null,
+        );
+        if (invalidFactorOperator) {
+            setError(
+                `Faktor konversi ${invalidFactorOperator} harus berupa angka non-negatif. Gunakan koma atau titik untuk desimal.`,
+            );
+            return;
+        }
         setSaving(true);
         setError('');
         setNotice('');
@@ -616,10 +636,7 @@ export default function WeeklyAveragePricePage() {
                 method: 'POST',
                 body: {
                     month: selectedMonth,
-                    operator_factors: Object.fromEntries(operators.map((operator) => [
-                        operator,
-                        Number(nextReport.operator_factors[operator] || 0),
-                    ])),
+                    operator_factors: operatorFactors,
                     exchange_rate: exchangeRate,
                     targets: Object.fromEntries(activeComparisonAreas.map(({ key }) => [
                         key,
@@ -1435,7 +1452,7 @@ export default function WeeklyAveragePricePage() {
                                 <td>{index + 1}</td>
                                 <td>{operator}</td>
                                 <td>{canEdit
-                                    ? <input aria-label={`Faktor konversi ${operator}`} type="number" min="0" step="any" inputMode="decimal" value={report.operator_factors[operator] ? Number(report.operator_factors[operator]).toFixed(2) : ''} onChange={(event) => updateFactor(operator, event.target.value)} />
+                                    ? <input aria-label={`Faktor konversi ${operator}`} type="text" inputMode="decimal" value={String(report.operator_factors[operator] || '')} onChange={(event) => updateFactor(operator, event.target.value)} />
                                     : report.operator_factors[operator]
                                         ? formatDecimal(report.operator_factors[operator], 2)
                                         : '—'}</td>
@@ -1443,7 +1460,7 @@ export default function WeeklyAveragePricePage() {
                             </tr>)}</tbody>
                         </table>
                     </div>
-                    {canEdit && <small className="average-conversion-note">Gunakan semua angka desimal faktor dari Excel, lalu klik Simpan Data Bulan Ini.</small>}
+                    {canEdit && <small className="average-conversion-note">Masukkan semua angka desimal faktor dari Excel; koma atau titik desimal bisa digunakan. Lalu klik Simpan Data Bulan Ini.</small>}
                 </div>
                     </div>
 
