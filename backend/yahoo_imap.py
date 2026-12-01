@@ -10,6 +10,10 @@ MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024
 MAX_EMAIL_BYTES = 35 * 1024 * 1024
 MAX_MESSAGES_TO_SCAN = 20
 PLANNER_SENDER = "reethauplanner@gmail.com"
+EXCEL_MIME_EXTENSIONS = {
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+    "application/vnd.ms-excel.sheet.macroenabled.12": ".xlsm",
+}
 
 
 def decode_value(value):
@@ -102,8 +106,14 @@ def parse_daily_sales_email(raw_message, allowed_sender):
         if part.is_multipart():
             continue
         filename = decode_value(part.get_filename()).strip()
-        if not filename.lower().endswith((".xlsx", ".xlsm")):
+        mime_extension = EXCEL_MIME_EXTENSIONS.get(part.get_content_type().lower())
+        has_supported_extension = filename.lower().endswith((".xlsx", ".xlsm"))
+        if not has_supported_extension and not mime_extension:
             continue
+        if not filename:
+            filename = f"Daily Sales{mime_extension}"
+        elif not has_supported_extension and mime_extension:
+            filename = f"{filename}{mime_extension}"
         excel_attachments.append(filename)
         normalized_filename = re.sub(r"[_-]+", " ", filename).lower()
         if "daily sales" not in normalized_filename:

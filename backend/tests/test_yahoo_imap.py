@@ -185,6 +185,30 @@ class YahooImapEmailParsingTests(unittest.TestCase):
             "Email tidak memiliki lampiran Excel (.xlsx atau .xlsm).",
         )
 
+    def test_detects_excel_attachment_from_mime_when_filename_is_missing(self):
+        message = EmailMessage()
+        message["From"] = "reethauplanner@gmail.com"
+        message["Subject"] = "Daily Report Tanggal 09 November 2026"
+        message["Message-ID"] = "<unnamed-daily-report@example.com>"
+        message.set_content("Daily sales report")
+        message.add_attachment(
+            b"workbook-content",
+            maintype="application",
+            subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+        parsed = yahoo_imap.parse_daily_sales_email(
+            message.as_bytes(),
+            "reethauplanner@gmail.com",
+        )
+
+        self.assertEqual(len(parsed["attachments"]), 1)
+        self.assertEqual(parsed["attachments"][0]["filename"], "Daily Sales.xlsx")
+        self.assertEqual(
+            parsed["attachments"][0]["content"],
+            b"workbook-content",
+        )
+
     def test_keeps_empty_daily_sales_attachment_for_specific_validation(self):
         message = EmailMessage()
         message["From"] = "reethauplanner@gmail.com"
