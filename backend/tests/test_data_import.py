@@ -46,7 +46,72 @@ def daily_sales_workbook(day_count=31):
     return workbook
 
 
+def daily_sales_workbook_with_sbi():
+    workbook = Workbook()
+    daily = workbook.active
+    daily.title = "Daily Sales"
+    daily.cell(3, 3, "PLATINUM")
+    daily.cell(4, 3, "TARGET")
+    daily.cell(4, 4, "ACTUAL")
+    daily.cell(5, 2, datetime(2026, 11, 1))
+    daily.cell(5, 3, 1000)
+    daily.cell(5, 4, 900)
+
+    sbi = workbook.create_sheet("SBI")
+    sbi.cell(2, 3, "PT. SBI")
+    sbi.cell(5, 2, "Tanggal")
+    sbi.cell(5, 10, "Volume SM3")
+    sbi.cell(7, 2, datetime(2026, 11, 1))
+    sbi.cell(7, 10, 1785.76)
+    sbi.cell(8, 2, datetime(2026, 11, 2))
+    sbi.cell(8, 10, 2593.42)
+    return workbook
+
+
 class OperatorSheetImportTests(unittest.TestCase):
+    def test_imports_sbi_volume_as_blora_actual_with_daily_sales(self):
+        workbook = daily_sales_workbook_with_sbi()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "november.xlsx"
+            workbook.save(path)
+            workbook.close()
+            database = MemoryImportDatabase()
+            for day in ("2026-11-01", "2026-11-02"):
+                database.existing_sales[(day, "sbi")] = None
+
+            operator_by_customer = {
+                "PLATINUM": "WUNUT",
+                "SBI": "BLORA",
+            }
+            with (
+                patch.object(main, "db", return_value=database),
+                patch.object(
+                    main,
+                    "find_operator",
+                    side_effect=lambda _con, customer: operator_by_customer.get(customer, ""),
+                ),
+                patch.object(main, "_mapping_from_operator_sheets", return_value=0),
+                patch.object(
+                    main,
+                    "_business_today",
+                    return_value=main.date(2026, 11, 30),
+                ),
+            ):
+                result = main.import_excel(path, path.name)
+
+        sbi_rows = [
+            parameters
+            for statement, parameters in database.saved
+            if statement.startswith("INSERT INTO sales(")
+            and parameters[1] == "sbi"
+        ]
+        self.assertEqual(result["rows_read"], 3)
+        self.assertEqual(result["rows_saved"], 3)
+        self.assertEqual(
+            [(row[0], row[3]) for row in sbi_rows],
+            [("2026-11-01", 1785.76), ("2026-11-02", 2593.42)],
+        )
+
     def test_future_actual_zeros_do_not_mark_date_as_imported(self):
         workbook = Workbook()
         sheet = workbook.active
@@ -667,6 +732,40 @@ class PreviewDatabase:
 
 
 class ImportPreviewTests(unittest.TestCase):
+    def test_daily_sales_preview_includes_sbi_sheet_records(self):
+        workbook = daily_sales_workbook_with_sbi()
+        content = BytesIO()
+        workbook.save(content)
+        workbook.close()
+
+        class EmptyPreviewDatabase:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def execute(self, *_args):
+                return type("Result", (), {"fetchall": lambda self: []})()
+
+        database = EmptyPreviewDatabase()
+
+        with (
+            patch.object(main, "require_admin"),
+            patch.object(main, "db", return_value=database),
+        ):
+            preview = asyncio.run(
+                main.preview_import(
+                    PreviewRequest(),
+                    PreviewUpload(content.getvalue()),
+                )
+            )
+
+        self.assertIn("SBI", {customer["customer"] for customer in preview["customers"]})
+        self.assertEqual(preview["rows_read"], 3)
+        self.assertEqual(preview["start_date"], "2026-11-01")
+        self.assertEqual(preview["end_date"], "2026-11-02")
+
     def test_operator_sheet_preview_reports_dates_and_master_conflicts(self):
         workbook = operator_sheet_workbook()
         content = BytesIO()

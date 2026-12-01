@@ -1489,6 +1489,63 @@ def operator_sheet_daily_sales_records(wb):
     return records
 
 
+def sbi_daily_sales_records(wb):
+    if not any(norm(ws.title) == "dailysales" for ws in wb.worksheets):
+        return []
+    worksheet = next(
+        (ws for ws in wb.worksheets if norm(ws.title) == "sbi"),
+        None,
+    )
+    if worksheet is None:
+        return []
+
+    header = None
+    for row in range(1, min(worksheet.max_row, 40) + 1):
+        columns = {
+            norm(worksheet.cell(row, column).value): column
+            for column in range(1, min(worksheet.max_column, 40) + 1)
+        }
+        date_column = next(
+            (columns[name] for name in ("date", "tanggal", "tgl") if name in columns),
+            None,
+        )
+        volume_column = columns.get("volumesm3")
+        if date_column and volume_column:
+            header = row, date_column, volume_column
+            break
+    if header is None:
+        raise ValueError(
+            "Sheet SBI tidak memiliki kolom Tanggal dan Volume SM3."
+        )
+
+    header_row, date_column, volume_column = header
+    records = []
+    seen_dates = set()
+    for row in range(header_row + 1, worksheet.max_row + 1):
+        report_date = parse_date(worksheet.cell(row, date_column).value)
+        if not report_date:
+            continue
+        raw_actual = worksheet.cell(row, volume_column).value
+        if raw_actual is None or isinstance(raw_actual, str) and not raw_actual.strip():
+            continue
+        if report_date in seen_dates:
+            raise ValueError(
+                f"Customer SBI pada {report_date} muncul lebih dari satu kali "
+                "di sheet SBI. Periksa file sebelum mengimpor."
+            )
+        seen_dates.add(report_date)
+        records.append({
+            "report_date": report_date,
+            "customer": "SBI",
+            "actual": _parse_import_actual(raw_actual, "SBI", report_date),
+        })
+    if not records:
+        raise ValueError(
+            "Sheet SBI tidak memiliki baris Tanggal dan Volume SM3 yang dapat diimpor."
+        )
+    return records
+
+
 def _replacement_month_range(month, operator_records):
     try:
         month_start = date.fromisoformat(f"{month}-01")
@@ -1596,6 +1653,7 @@ def import_excel(
     try:
         wb = load_workbook(path, data_only=True, read_only=False)
         daily = next((ws for ws in wb.worksheets if norm(ws.title) == "dailysales"), None)
+        sbi_records = sbi_daily_sales_records(wb)
         operator_records = (
             operator_sheet_daily_sales_records(wb)
             if daily is None
@@ -1652,6 +1710,7 @@ def import_excel(
                         "atau gunakan mapping yang sudah tersimpan."
                     )
 
+                daily_actual_keys = set()
                 # Build SO lookup from the same template's TARGET columns, but never
                 # replace a previously stored non-zero SO with a missing/zero formula result.
                 target_cols = {}
@@ -1696,6 +1755,7 @@ def import_excel(
                         if has_actual:
                             rows_read += 1
                             actual_imported_dates.add(report_date)
+                            daily_actual_keys.add((str(report_date), norm(customer)))
                         key = norm(customer)
                         op = find_operator(con, customer)
                         if op not in CUSTOMER_ASSIGNMENTS:
@@ -1726,6 +1786,39 @@ def import_excel(
                                     (report_date, key, so_value, actual, original_filename, now))
                         imported_dates.add(report_date)
                         rows_saved += 1
+                for record in sbi_records:
+                    report_date = record["report_date"]
+                    if not is_actual_import_date(report_date):
+                        continue
+                    key = norm(record["customer"])
+                    if (report_date, key) in daily_actual_keys:
+                        continue
+                    operator = find_operator(con, record["customer"])
+                    if operator not in CUSTOMER_ASSIGNMENTS:
+                        unmapped_customers.append(record["customer"])
+                        continue
+                    existing = con.execute(
+                        "SELECT so,actual FROM sales WHERE report_date=%s AND customer_key=%s",
+                        (report_date, key),
+                    ).fetchone()
+                    so_value = float(existing["so"]) if existing else 0.0
+                    con.execute(
+                        "INSERT INTO sales(report_date,customer_key,so,actual,source_file,imported_at) "
+                        "VALUES(%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE "
+                        "so=VALUES(so),actual=VALUES(actual),source_file=VALUES(source_file),imported_at=VALUES(imported_at)",
+                        (
+                            report_date,
+                            key,
+                            so_value,
+                            record["actual"],
+                            original_filename,
+                            now,
+                        ),
+                    )
+                    rows_read += 1
+                    rows_saved += 1
+                    imported_dates.add(report_date)
+                    actual_imported_dates.add(report_date)
             elif operator_records:
                 for record in operator_records:
                     customer = record["customer"]
@@ -4042,6 +4135,8 @@ async def preview_import(request: Request, file: UploadFile = File(...)):
                     "operator": mapped["operator"] if mapped else "",
                     "source_operator": mapped["operator"] if mapped else "",
                 })
+            sbi_records = sbi_daily_sales_records(workbook)
+            daily_actual_keys = set()
             for row in range(5, daily.max_row + 1):
                 report_date = parse_date(daily.cell(row, 2).value)
                 if report_date:
@@ -4055,7 +4150,19 @@ async def preview_import(request: Request, file: UploadFile = File(...)):
                                 customer,
                                 report_date,
                             )
+                            daily_actual_keys.add((report_date, norm(customer)))
                             preview_records.append(report_date)
+            for record in sbi_records:
+                record_key = (record["report_date"], norm(record["customer"]))
+                if record_key in daily_actual_keys:
+                    continue
+                key = norm(record["customer"])
+                customers_by_key.setdefault(key, {
+                    "customer": record["customer"],
+                    "operator": "",
+                    "source_operator": "",
+                })
+                preview_records.append(record["report_date"])
         else:
             operator_records = operator_sheet_daily_sales_records(workbook)
             if operator_records:
