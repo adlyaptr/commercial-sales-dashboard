@@ -35,6 +35,8 @@ Jika sudah ada impor Actual harian yang dikonfirmasi untuk suatu tanggal, SO dan
 
 Admin dapat mengatur operator asal dan tanggal mulai OFF customer pada halaman Harian. Data sebelum tanggal tersebut tetap dikelompokkan ke operator asal; mulai tanggal OFF, customer tampil dalam kelompok OFF dan tidak lagi mendapat prognosis SO. Actual yang sudah dikonfirmasi tetap disimpan dan ditampilkan dalam kelompok OFF.
 
+Untuk customer prognosis yang dipetakan sebagai FOB, Admin dapat mengedit nilai SO/Actual atau menyembunyikan baris FOB pada tanggal laporan dari tabel Harian. Perubahan ini disimpan sebagai override lokal per tanggal/customer, tidak mengubah spreadsheet, dan tidak menghapus customer master. Actual yang sudah dikonfirmasi tidak disembunyikan oleh aksi Hapus.
+
 Beranda Commercial Monitoring dapat dibuka oleh pengunjung umum, User, dan Admin. Saat Beranda terbuka, ringkasan, Average Price, complain, serta daftar tanggal diperbarui otomatis setiap 5 menit 10 detik dan saat tab browser kembali aktif. Jika rentang masih mengikuti tanggal terbaru, tanggal tersebut ikut maju saat data Actual baru masuk; rentang yang dipilih manual tetap dipertahankan. Pembaruan hanya membaca data yang memang tersedia untuk Beranda; impor dan perubahan data tetap mengikuti hak akses masing-masing.
 
 Saat halaman Harian terbuka, data dashboard dan rentang tanggal diperbarui otomatis setiap sekitar lima menit (selama tab browser aktif), mengikuti cache sheet SO lima menit. Perubahan spreadsheet mungkin memerlukan waktu hingga satu siklus refresh untuk tampil.

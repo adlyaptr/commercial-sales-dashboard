@@ -158,6 +158,7 @@ class MemoryDashboard:
         sales_rows=None,
         imported_day_offset=1,
         customer_rows=None,
+        forecast_fob_overrides=None,
     ):
         self.actual_imported = actual_imported
         self.imported_day_offset = imported_day_offset
@@ -173,6 +174,7 @@ class MemoryDashboard:
             {"customer_key": "pelangganoff", "customer_name": "Pelanggan OFF", "operator": "OFF"},
             {"customer_key": "pelangganforecast", "customer_name": "Pelanggan Forecast", "operator": "WUNUT"},
         ]
+        self.forecast_fob_overrides = forecast_fob_overrides or []
 
     def __enter__(self):
         return self
@@ -204,6 +206,11 @@ class MemoryDashboard:
             "SELECT customer_key, customer_name, operator, off_from_date, is_fob_customer FROM customers"
         ):
             return SimpleNamespace(fetchall=lambda: self.customer_rows)
+
+        if normalized_statement.startswith(
+            "SELECT report_date,customer_key,so,actual,is_hidden FROM forecast_fob_overrides"
+        ):
+            return SimpleNamespace(fetchall=lambda: self.forecast_fob_overrides)
 
         if "AS period_start" in normalized_statement:
             self.trend_query = statement % parameters
@@ -748,6 +755,7 @@ class DashboardApiTests(unittest.TestCase):
                 "so": 0.0,
                 "actual": 0.0,
                 "actual_is_forecast": False,
+                "actual_is_forecast_override": False,
                 "manual_fob": False,
                 "fob_customer": False,
                 "diff": 0.0,
@@ -773,6 +781,40 @@ class DashboardApiTests(unittest.TestCase):
         setu = result["operators"]["SETU"][0]
         self.assertEqual(setu["so"], 100)
         self.assertEqual(setu["actual"], 120)
+
+    def test_dashboard_applies_local_forecast_fob_override(self):
+        database = MemoryDashboard(
+            actual_imported=False,
+            sales_rows=[],
+            customer_rows=[{
+                "customer_key": "customer-fob",
+                "customer_name": "Customer FOB",
+                "operator": "SETU",
+                "is_fob_customer": True,
+            }],
+            forecast_fob_overrides=[{
+                "report_date": date(2026, 10, 14),
+                "customer_key": "customer-fob",
+                "so": 80,
+                "actual": 60,
+                "is_hidden": False,
+            }],
+        )
+        with (
+            patch.object(main, "db", return_value=database),
+            patch.object(main, "get_sales_order_data", return_value={
+                "2026-10-14": [{"customer": "Customer FOB", "so": 200}],
+            }),
+        ):
+            result = main.dashboard(
+                FakeRequest(),
+                report_date="2026-10-14",
+                trend_period="monthly",
+            )
+
+        fob = result["operators"]["SETU"][0]
+        self.assertEqual((fob["so"], fob["actual"], fob["diff"]), (80.0, 60.0, -20.0))
+        self.assertTrue(fob["fob_customer"])
 
     def test_dashboard_keeps_zero_actual_when_date_has_actual_import(self):
         database = MemoryDashboard(

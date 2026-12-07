@@ -7,6 +7,17 @@ CREATE TABLE IF NOT EXISTS customers (
     CONSTRAINT chk_customers_operator CHECK(operator IN ('SETU','KHT','BLORA','WUNUT','OFF'))
 );
 
+CREATE TABLE IF NOT EXISTS forecast_fob_overrides (
+    report_date DATE NOT NULL,
+    customer_key VARCHAR(191) NOT NULL,
+    so DOUBLE NOT NULL DEFAULT 0,
+    actual DOUBLE NOT NULL DEFAULT 0,
+    is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(report_date, customer_key),
+    FOREIGN KEY(customer_key) REFERENCES customers(customer_key)
+);
+
 CREATE TABLE IF NOT EXISTS sales (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     report_date DATE NOT NULL,

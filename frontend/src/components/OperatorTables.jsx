@@ -79,6 +79,8 @@ function OperatorCard({
     tableRef,
     onEditManualFob,
     onDeleteManualFob,
+    onEditForecastFob,
+    onDeleteForecastFob,
 }) {
     const groups = [
         { key: 'direct', label: 'Direct Customer' },
@@ -116,12 +118,21 @@ function OperatorCard({
                                     <tr key={`${group.key}-${row.customer}-${index}`}>
                                         <td title={row.customer === 'KSN' ? 'KSNI-M' : row.customer}>
                                             {row.customer === 'KSN' ? 'KSNI-M' : row.customer}
-                                            {row.manual_fob && (onEditManualFob || onDeleteManualFob) && <span className="manual-fob-row-actions">
-                                                {onEditManualFob && <button type="button" onClick={() => onEditManualFob(row, operator)}>Edit</button>}
-                                                {onDeleteManualFob && <button type="button" onClick={() => onDeleteManualFob(row)}>Hapus</button>}
+                                            {((row.manual_fob && (onEditManualFob || onDeleteManualFob))
+                                                || (row.fob_customer && row.actual_is_forecast && (onEditForecastFob || onDeleteForecastFob))) && <span className="manual-fob-row-actions">
+                                                {row.manual_fob
+                                                    ? onEditManualFob && <button type="button" onClick={() => onEditManualFob(row, operator)}>Edit</button>
+                                                    : onEditForecastFob && <button type="button" onClick={() => onEditForecastFob(row)}>Edit</button>}
+                                                {row.manual_fob
+                                                    ? onDeleteManualFob && <button type="button" onClick={() => onDeleteManualFob(row)}>Hapus</button>
+                                                    : onDeleteForecastFob && <button type="button" onClick={() => onDeleteForecastFob(row)}>Hapus</button>}
                                             </span>}
                                         </td><td>{formatNumber(row.so)}</td><td
-                                            title={row.actual_is_forecast ? 'Prognosa mengikuti SO karena belum ada data actual.' : undefined}
+                                            title={row.actual_is_forecast
+                                                ? row.actual_is_forecast_override
+                                                    ? 'Nilai prognosa FOB disesuaikan secara lokal.'
+                                                    : 'Prognosa mengikuti SO karena belum ada data actual.'
+                                                : undefined}
                                         >
                                             {formatNumber(row.actual)}
                                             {row.actual_is_forecast && <small className="daily-forecast-mark" aria-label="Prognosa"> P</small>}
@@ -152,6 +163,8 @@ export default function OperatorTables({
     summaryLoading = false,
     onEditManualFob,
     onDeleteManualFob,
+    onEditForecastFob,
+    onDeleteForecastFob,
 }) {
     const khtTableRef = useRef(null);
     const [tableHeight, setTableHeight] = useState(maxTableHeight);
@@ -183,6 +196,8 @@ export default function OperatorTables({
                         tableHeight={tableHeight}
                         onEditManualFob={onEditManualFob}
                         onDeleteManualFob={onDeleteManualFob}
+                        onEditForecastFob={onEditForecastFob}
+                        onDeleteForecastFob={onDeleteForecastFob}
                     />
                 </div>
                 <div className="operator-column">
@@ -193,6 +208,8 @@ export default function OperatorTables({
                         tableRef={khtTableRef}
                         onEditManualFob={onEditManualFob}
                         onDeleteManualFob={onDeleteManualFob}
+                        onEditForecastFob={onEditForecastFob}
+                        onDeleteForecastFob={onDeleteForecastFob}
                     />
                     <article className="operator-summary-card daily-summary-card">
                         <SummaryTable
@@ -213,6 +230,8 @@ export default function OperatorTables({
                         tableHeight={tableHeight}
                         onEditManualFob={onEditManualFob}
                         onDeleteManualFob={onDeleteManualFob}
+                        onEditForecastFob={onEditForecastFob}
+                        onDeleteForecastFob={onDeleteForecastFob}
                     />
                 </div>
                 <div className="operator-column">
@@ -222,6 +241,8 @@ export default function OperatorTables({
                         tableHeight={tableHeight}
                         onEditManualFob={onEditManualFob}
                         onDeleteManualFob={onDeleteManualFob}
+                        onEditForecastFob={onEditForecastFob}
+                        onDeleteForecastFob={onDeleteForecastFob}
                     />
                 </div>
                 <div className="operator-column">

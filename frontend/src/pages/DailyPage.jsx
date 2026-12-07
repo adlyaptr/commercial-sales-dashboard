@@ -41,6 +41,8 @@ export default function DailyPage() {
     const [previewBusy, setPreviewBusy] = useState(false);
     const [fobSaving, setFobSaving] = useState(false);
     const [editingFob, setEditingFob] = useState(null);
+    const [forecastFobEdit, setForecastFobEdit] = useState(null);
+    const [forecastFobSaving, setForecastFobSaving] = useState(false);
     const [customerMappings, setCustomerMappings] = useState([]);
     const [masterCustomers, setMasterCustomers] = useState([]);
     const [statusCustomerKey, setStatusCustomerKey] = useState('');
@@ -103,6 +105,15 @@ export default function DailyPage() {
     useEffect(() => {
         refreshDashboardRef.current = refreshDashboard;
     }, [refreshDashboard]);
+
+    useEffect(() => {
+        if (forecastFobEdit) {
+            document.querySelector('.forecast-fob-edit-panel')?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+            });
+        }
+    }, [forecastFobEdit?.customer_key, forecastFobEdit?.date]);
 
     useEffect(() => {
         if (!canSyncDailySales) return undefined;
@@ -542,6 +553,72 @@ export default function DailyPage() {
         }
     }
 
+    function editForecastFob(row) {
+        setForecastFobEdit({
+            date: dashboard?.report_date ?? selectedDate ?? '',
+            customer_key: row.customer_key,
+            customer: row.customer,
+            so: String(row.so ?? ''),
+            actual: String(row.actual ?? ''),
+        });
+    }
+
+    async function saveForecastFobEdit(event) {
+        event.preventDefault();
+        const so = parseIndonesianNumber(forecastFobEdit?.so ?? '');
+        const actual = parseIndonesianNumber(forecastFobEdit?.actual ?? '');
+        if (so == null || actual == null) {
+            setNotice({ bad: true, text: 'SO dan Actual harus berupa angka valid.' });
+            return;
+        }
+
+        setForecastFobSaving(true);
+        setNotice(null);
+        try {
+            await api('/api/forecast-fob-override', {
+                method: 'PUT',
+                body: {
+                    date: forecastFobEdit.date,
+                    customer_key: forecastFobEdit.customer_key,
+                    so,
+                    actual,
+                },
+            });
+            setForecastFobEdit(null);
+            setNotice({ bad: false, text: `Prognosa FOB "${forecastFobEdit.customer}" berhasil diperbarui.` });
+            await refreshDashboard(forecastFobEdit.date);
+        } catch (error) {
+            setNotice({ bad: true, text: error.message });
+        } finally {
+            setForecastFobSaving(false);
+        }
+    }
+
+    async function deleteForecastFob(row) {
+        const reportDate = dashboard?.report_date ?? selectedDate;
+        if (!reportDate || !window.confirm(
+            `Sembunyikan prognosa FOB "${row.customer}" pada tanggal ${reportDate}?`,
+        )) {
+            return;
+        }
+
+        setForecastFobSaving(true);
+        setNotice(null);
+        try {
+            const query = new URLSearchParams({
+                report_date: reportDate,
+                customer_key: row.customer_key,
+            });
+            await api(`/api/forecast-fob-override?${query.toString()}`, { method: 'DELETE' });
+            setNotice({ bad: false, text: `Prognosa FOB "${row.customer}" disembunyikan untuk ${reportDate}.` });
+            await refreshDashboard(reportDate);
+        } catch (error) {
+            setNotice({ bad: true, text: error.message });
+        } finally {
+            setForecastFobSaving(false);
+        }
+    }
+
     function cancelFobEdit() {
         setEditingFob(null);
         setFobForm((current) => ({
@@ -702,6 +779,8 @@ export default function DailyPage() {
                 summaryLoading={summaryLoading}
                 onEditManualFob={canEdit && !isDateRange ? editManualFob : undefined}
                 onDeleteManualFob={canEdit && !isDateRange ? deleteManualFob : undefined}
+                onEditForecastFob={canEdit && !isDateRange ? editForecastFob : undefined}
+                onDeleteForecastFob={canEdit && !isDateRange ? deleteForecastFob : undefined}
             />
             {canEdit && <>
             <form className="manual-fob-panel" onSubmit={saveCustomerStatus}>
@@ -778,6 +857,61 @@ export default function DailyPage() {
                     </div>
                 </div>
             </form>
+            {forecastFobEdit && <form
+                className="manual-fob-panel forecast-fob-edit-panel"
+                onSubmit={saveForecastFobEdit}
+            >
+                <div className="manual-fob-heading">
+                    <b>Edit Prognosa FOB</b>
+                    <small>Perubahan hanya berlaku untuk tanggal laporan ini dan tidak mengubah spreadsheet.</small>
+                </div>
+                <div className="manual-fob-fields">
+                    <label><span>Tanggal Laporan</span><input readOnly value={forecastFobEdit.date} /></label>
+                    <label><span>Nama FOB Customer</span><input readOnly value={forecastFobEdit.customer} /></label>
+                    <label><span>SO</span><input
+                        required
+                        type="text"
+                        inputMode="decimal"
+                        value={forecastFobEdit.so}
+                        onChange={(event) => setForecastFobEdit((current) => ({
+                            ...current,
+                            so: event.target.value,
+                        }))}
+                    /></label>
+                    <label><span>Actual</span><input
+                        required
+                        type="text"
+                        inputMode="decimal"
+                        value={forecastFobEdit.actual}
+                        onChange={(event) => setForecastFobEdit((current) => ({
+                            ...current,
+                            actual: event.target.value,
+                        }))}
+                    /></label>
+                    <label><span>Diff (Actual − SO)</span><input
+                        className={(parseIndonesianNumber(forecastFobEdit.actual) ?? 0)
+                            - (parseIndonesianNumber(forecastFobEdit.so) ?? 0) < 0 ? 'diff-neg' : 'diff-pos'}
+                        readOnly
+                        value={formatFobNumber(
+                            (parseIndonesianNumber(forecastFobEdit.actual) ?? 0)
+                            - (parseIndonesianNumber(forecastFobEdit.so) ?? 0),
+                        )}
+                    /></label>
+                    <div className="manual-fob-actions">
+                        <button
+                            className="secondary"
+                            type="button"
+                            onClick={() => setForecastFobEdit(null)}
+                            disabled={forecastFobSaving}
+                        >
+                            Batal
+                        </button>
+                        <button className="primary" type="submit" disabled={forecastFobSaving}>
+                            {forecastFobSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
+                        </button>
+                    </div>
+                </div>
+            </form>}
             <section className="import-panel" id="import-data">
                 <label className="dropzone" htmlFor="excelFile">
                     <span className="cloud">☁↑</span><b>Klik untuk memilih file Excel</b><small>Format: .xlsx, .xlsm · Maks. 30 MB</small>

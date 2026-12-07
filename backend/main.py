@@ -1170,6 +1170,50 @@ def overlay_sales_order_forecast(
     return rows, sorted(unmapped)
 
 
+def apply_forecast_fob_overrides(rows, overrides, actual_imported_dates=()):
+    def date_key(value):
+        if isinstance(value, datetime):
+            return value.date().isoformat()
+        if isinstance(value, date):
+            return value.isoformat()
+        return str(value)[:10]
+
+    actual_imported_dates = {date_key(value) for value in actual_imported_dates}
+    overrides_by_key = {
+        (date_key(row["report_date"]), str(row["customer_key"])): row
+        for row in overrides
+    }
+    result = []
+    for row in rows:
+        report_date = date_key(row["report_date"])
+        key = (report_date, str(row["customer_key"]))
+        override = overrides_by_key.get(key)
+        if (
+            not override
+            or not row.get("is_fob_customer")
+            or row.get("manual_fob")
+        ):
+            result.append(row)
+            continue
+
+        if bool(override["is_hidden"]):
+            if report_date not in actual_imported_dates:
+                continue
+            result.append(row)
+            continue
+
+        if row.get("actual_is_forecast") and report_date not in actual_imported_dates:
+            row = {
+                **row,
+                "so": float(override["so"] or 0),
+                "actual": float(override["actual"] or 0),
+                "actual_is_forecast_override": True,
+            }
+            row["diff"] = row["actual"] - row["so"]
+        result.append(row)
+    return result
+
+
 def detect_header(ws):
     aliases = {
         "date": {"tanggal", "date", "reportdate", "tanggalreport", "tgl"},
@@ -4771,6 +4815,93 @@ def delete_manual_fob_sale(sale_id: int, request: Request):
     return {"ok": True}
 
 
+def validate_forecast_fob_amount(payload, field):
+    value = payload.get(field)
+    if isinstance(value, bool):
+        raise HTTPException(status_code=400, detail=f"{field.upper()} harus berupa angka tidak negatif.")
+    try:
+        amount = float(value)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"{field.upper()} harus berupa angka tidak negatif.") from exc
+    if not math.isfinite(amount) or amount < 0:
+        raise HTTPException(status_code=400, detail=f"{field.upper()} harus berupa angka tidak negatif.")
+    return amount
+
+
+def require_forecast_fob_customer(con, customer_key):
+    if not customer_key or len(customer_key) > 191:
+        raise HTTPException(status_code=400, detail="Customer FOB prognosis tidak valid.")
+    customer = con.execute(
+        "SELECT is_fob_customer FROM customers WHERE customer_key=%s",
+        (customer_key,),
+    ).fetchone()
+    if not customer or not customer["is_fob_customer"]:
+        raise HTTPException(status_code=404, detail="Customer FOB prognosis tidak ditemukan.")
+
+
+@app.put("/api/forecast-fob-override")
+async def save_forecast_fob_override(request: Request):
+    require_admin(request)
+    payload = await request.json()
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Format perubahan prognosis FOB tidak valid.")
+
+    date_value = str(payload.get("date", "")).strip()
+    try:
+        report_date = date.fromisoformat(date_value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Tanggal harus berformat YYYY-MM-DD.") from exc
+    if report_date.isoformat() != date_value:
+        raise HTTPException(status_code=400, detail="Tanggal harus berformat YYYY-MM-DD.")
+
+    customer_key = str(payload.get("customer_key", "")).strip()
+    so_value = validate_forecast_fob_amount(payload, "so")
+    actual_value = validate_forecast_fob_amount(payload, "actual")
+    updated_at = datetime.now().isoformat(timespec="seconds")
+
+    with db() as con:
+        require_forecast_fob_customer(con, customer_key)
+        con.execute(
+            "INSERT INTO forecast_fob_overrides"
+            "(report_date,customer_key,so,actual,is_hidden,updated_at) "
+            "VALUES(%s,%s,%s,%s,FALSE,%s) "
+            "ON DUPLICATE KEY UPDATE so=VALUES(so),actual=VALUES(actual),"
+            "is_hidden=FALSE,updated_at=VALUES(updated_at)",
+            (report_date.isoformat(), customer_key, so_value, actual_value, updated_at),
+        )
+
+    return {"ok": True, "diff": actual_value - so_value}
+
+
+@app.delete("/api/forecast-fob-override")
+def hide_forecast_fob_override(
+    request: Request,
+    report_date: str,
+    customer_key: str,
+):
+    require_admin(request)
+    try:
+        parsed_date = date.fromisoformat(report_date)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Tanggal harus berformat YYYY-MM-DD.") from exc
+    if parsed_date.isoformat() != report_date:
+        raise HTTPException(status_code=400, detail="Tanggal harus berformat YYYY-MM-DD.")
+    customer_key = customer_key.strip()
+    updated_at = datetime.now().isoformat(timespec="seconds")
+
+    with db() as con:
+        require_forecast_fob_customer(con, customer_key)
+        con.execute(
+            "INSERT INTO forecast_fob_overrides"
+            "(report_date,customer_key,so,actual,is_hidden,updated_at) "
+            "VALUES(%s,%s,0,0,TRUE,%s) "
+            "ON DUPLICATE KEY UPDATE is_hidden=TRUE,updated_at=VALUES(updated_at)",
+            (parsed_date.isoformat(), customer_key, updated_at),
+        )
+
+    return {"ok": True, "hidden": True}
+
+
 @app.get("/api/home-summary")
 def home_summary(request: Request, month: str, through_date: Optional[str] = None):
     require_home_access(request)
@@ -6829,17 +6960,28 @@ def dashboard(
         customer_rows = con.execute(
             "SELECT customer_key, customer_name, operator, off_from_date, is_fob_customer FROM customers"
         ).fetchall()
+        forecast_fob_overrides = con.execute(
+            "SELECT report_date,customer_key,so,actual,is_hidden "
+            "FROM forecast_fob_overrides WHERE report_date=%s",
+            (report_date,),
+        ).fetchall()
+        actual_imported_dates = _confirmed_actual_import_dates(
+            [actual_import_row] if actual_import_row else []
+        )
         rows, sales_order_unmapped = overlay_sales_order_forecast(
             [dict(row, report_date=report_date) for row in rows],
             customer_rows,
             get_sales_order_data(),
             selected_date,
             selected_date,
-            actual_imported_dates=_confirmed_actual_import_dates(
-                [actual_import_row] if actual_import_row else []
-            ),
+            actual_imported_dates=actual_imported_dates,
             preserve_imported_so=True,
             forecast_only_unimported_dates=True,
+        )
+        rows = apply_forecast_fob_overrides(
+            rows,
+            forecast_fob_overrides,
+            actual_imported_dates,
         )
         off_rows = {
             str(row["customer_key"])
@@ -6875,6 +7017,9 @@ def dashboard(
                 "so": r["so"],
                 "actual": r["actual"],
                 "actual_is_forecast": r["actual_is_forecast"],
+                "actual_is_forecast_override": bool(
+                    r.get("actual_is_forecast_override", False)
+                ),
                 "manual_fob": bool(r.get("manual_fob", False)),
                 "fob_customer": bool(r.get("is_fob_customer", False)),
                 "diff": r["diff"],
