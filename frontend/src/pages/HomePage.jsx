@@ -5,6 +5,11 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { api } from '../api';
 import SectionIcon from '../components/SectionIcon';
 import { greenBarGradient } from '../utils/chartColors';
+import {
+    averagePriceCustomerName,
+    averagePriceRegionalPrognosis,
+    averagePriceWorkbookArea,
+} from '../utils/averagePriceRegions';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
@@ -24,19 +29,12 @@ const formatPercent = (value) =>
     `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(Number(value ?? 0))}%`;
 
 function prognosisForRegion(rows, regionKey) {
-    const regionRows = rows.filter((row) => (
-        String(row.region || '').trim().toUpperCase().replace(/_/g, ' ').replace(/\s+/g, ' ') === regionKey
-        && row.has_valid_price
-        && Number(row.sm3) > 0
-    ));
-    const includedRows = regionRows.filter((row) => row.include_in_summary !== false);
-    const calculationRows = includedRows.length > 0 ? includedRows : regionRows;
-    const totals = calculationRows.reduce((result, row) => ({
-        sm3: result.sm3 + Number(row.sm3),
-        rupiah: result.rupiah + Number(row.rupiah),
-    }), { sm3: 0, rupiah: 0 });
-
-    return totals.sm3 > 0 ? totals.rupiah / totals.sm3 : null;
+    const rowsWithResolvedRegions = rows.map((row) => {
+        const customer = averagePriceCustomerName(row.customer_key, row.customer, row.month);
+        const region = averagePriceWorkbookArea(row.region, customer, row.month);
+        return { ...row, region };
+    });
+    return averagePriceRegionalPrognosis(rowsWithResolvedRegions, regionKey);
 }
 
 function prognosisFromRegionalSummary(regions, regionKey) {

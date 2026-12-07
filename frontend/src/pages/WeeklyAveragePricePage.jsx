@@ -4,6 +4,16 @@ import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Toolt
 import { useOutletContext } from 'react-router-dom';
 import { api } from '../api';
 import { hasAveragePriceDisplayData } from '../utils/averagePrice';
+import {
+    averagePriceCustomerIdentity,
+    averagePriceCustomerName,
+    averagePriceRegionalPrognosis,
+    averagePriceWorkbookArea,
+    averagePriceWorkbookGroupIndex,
+    laterWorkbookCustomerGroups,
+    normalizeAveragePriceCustomer as normalizeCustomerOrder,
+    workbookCustomerGroups,
+} from '../utils/averagePriceRegions';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
@@ -106,198 +116,16 @@ const templateCustomerOrder = [
     'Surya Pamenang (JES)', 'JIUQI', 'Surya Pamenang (Global)',
     'Djarum', 'Surya Pamenang (Global)',
 ];
-const customerOrderAliases = {
-    ptciptalestariideanusa: 'CLIN',
-    ptmitrakayagalvanize: 'MKG',
-    ptoptimadhijaya: 'OPTIMA',
-    adp: 'Alia Digital',
-    ami: 'ATEJA',
-    altksomasami: 'altinex /masami',
-    calbeeksobmi: 'Calbee/ACE',
-    cisfksorrs: 'cisf / rrs',
-    dic: 'dic grapichs',
-    gfranca: 'gf rancaekek',
-    gfrsurcharge: 'GFR Surcharge',
-    gfatom: 'GF ATOM',
-    gfkulit: 'GF KULIT',
-    hci: 'Honchuan',
-    hli: 'HLI Green Power',
-    idpksoaae: 'indoneptune /aae',
-    hskksogas: 'hsk / gas',
-    indofood: 'INDOFOOD NSF',
-    ka: 'KARISMA',
-    kgmksorrs: 'KGM / RRS',
-    niagagaram: 'NIAGA GARAM',
-    pcimengger: 'PCI MENGGER',
-    pa: 'CV PA',
-    spglobal: 'Surya Pamenang (Global)',
-    spksojes: 'Surya Pamenang (JES)',
-    greenpulse: 'GreenPulse',
-    jiuqi: 'JIUQI',
-    djarum: 'Djarum',
-    kimiafarmaksoineko: 'Kimia Farma / IMA',
-    ksn: 'KSN Maja',
-    oaj: 'OPTIMA',
-    fjiksosalmah: 'FJI / SBI',
-    tongjiksogas: 'Tong Tji / GAS',
-    winglokksoebm: 'winglok / ebm',
-};
-const januaryCustomerAliases = {
-    adp: 'Alia Digital',
-    calbeeksobmi: 'Calbee/ACE',
-    fjiksosalmah: 'FJI / SBI',
-    gfatom: 'GF ATOM',
-    gfkulit: 'GF KULIT',
-    gfranca: 'GF RANCAEKEK',
-    gfrsurcharge: 'GFR Surcharge',
-    hli: 'HLI Green Power',
-    hskksogas: 'HSK / GAS',
-    idpksoaae: 'INDONEPTUNE /AAE',
-    indofood: 'INDOFOOD NSF',
-    ka: 'KARISMA',
-    kgmksorrs: 'KGM / RRS',
-    niagagaram: 'NIAGA GARAM',
-    pcimengger: 'PCI MENGGER',
-    pa: 'CV PA',
-    spglobal: 'Surya Pamenang (Global)',
-    spksojes: 'Surya Pamenang (JES)',
-    tongjiksogas: 'Tong Tji / GAS',
-};
-const normalizeCustomerOrder = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const usesAveragePriceRupiahMultiplier = (value) => (
     ['winglokebm', 'winglokksoebm'].includes(normalizeCustomerOrder(value))
 );
-const averagePriceCustomerIdentity = (value, month) => {
-    const key = normalizeCustomerOrder(value);
-    const alias = (month === '2026-01' && januaryCustomerAliases[key])
-        || customerOrderAliases[key];
-    return normalizeCustomerOrder(alias || value);
-};
 const customerOrderIndex = new Map();
 templateCustomerOrder.forEach((customer, index) => {
     const key = normalizeCustomerOrder(customer);
     if (!customerOrderIndex.has(key)) customerOrderIndex.set(key, index);
 });
-const workbookCustomerGroups = [
-    {
-        label: 'Customer <50.000 Sm³/bln',
-        regions: {
-            'JAWA BARAT': ['CLIN', 'MKG', 'OPTIMA', 'SHB', 'GTL', 'TWK', 'BEM', 'TOMIMOTO', 'NIAGA GARAM', 'PCI MENGGER', 'Alia Digital'],
-            'JAWA TENGAH': ['CV PA', 'GF KULIT', 'RPI', 'JARGAS', 'SDM'],
-            'JAWA TIMUR': ['Djarum'],
-        },
-    },
-    {
-        label: 'Customer 50.001 - 100.000 Sm³/bln',
-        regions: {
-            'JAWA BARAT': ['BI Surcharge', 'BI', 'STM', 'SMA', 'IP', 'KARISMA', 'KTN', 'Honchuan'],
-            'JAWA TENGAH': ['RB', 'GF ATOM'],
-            'JAWA TIMUR': ['Surya Pamenang (Global)'],
-        },
-    },
-    {
-        label: 'Customer 100.001 - 200.000 Sm³/bln',
-        regions: {
-            'JAWA BARAT': ['NNI', 'GFR Surcharge', 'GF RANCAEKEK', 'BYC', 'HLI Green Power', 'Dic Grapichs', 'KSN Maja', 'ATEJA', 'ABC Kogen'],
-            'JAWA TENGAH': [],
-            'JAWA TIMUR': ['PLATINUM'],
-        },
-    },
-    {
-        label: 'Customer >200.001 Sm³/bln',
-        regions: {
-            'JAWA BARAT': ['UMI', 'Ceres', 'PCI 84 Surcharge', 'PCI 84', 'INDOFOOD NSF', 'Asahimas Surcharge', 'Asahimas'],
-            'JAWA TENGAH': [],
-        },
-    },
-    {
-        label: 'KSO · Customer <50.000 Sm³/bln',
-        regions: {
-            'JAWA BARAT': ['FJI / SBI', 'ALTINEX /Masami', 'Winglok / EBM', 'PSD / WIRA', 'ABP / SBI', 'KGM / RRS', 'BDP / LEMB', 'Toyobo (KSO Ineko)', 'Citymall/Wira', 'SBI', 'KF'],
-            'JAWA TENGAH': [],
-        },
-    },
-    {
-        label: 'KSO · Customer 50.001 - 100.000 Sm³/bln',
-        regions: {
-            'JAWA BARAT': ['CISF / RRS', 'PUJ - Lubricant', 'Tong Tji / GAS', 'Torabika HF', 'Torabika IC', 'SWS / ACE'],
-            'JAWA TENGAH': [],
-        },
-    },
-    {
-        label: 'KSO · Customer 100.001 - 200.000 Sm³/bln',
-        regions: {
-            'JAWA BARAT': ['INDONEPTUNE /AAE', 'HSK / GAS', 'Surya Pamenang (Global)'],
-            'JAWA TENGAH': ['HSK / GAS', 'Surya Pamenang (Global)'],
-        },
-    },
-    {
-        label: 'KSO · Customer >200.001 Sm³/bln',
-        regions: {
-            'JAWA BARAT': ['Torabika Cikupa/Ekajaya', 'Calbee/ACE', 'Surya Pamenang (JES)'],
-            'JAWA TENGAH': ['Surya Pamenang (JES)'],
-            'JAWA TIMUR': [],
-        },
-    },
-];
-const workbookCustomerGroupByRegion = new Map();
-const workbookRegionsByCustomer = new Map();
-const januaryCentralEastCustomers = new Set(
-    workbookCustomerGroups.flatMap((group) => [
-        ...(group.regions['JAWA TENGAH'] || []),
-        ...(group.regions['JAWA TIMUR'] || []),
-    ]).map(normalizeCustomerOrder),
-);
-workbookCustomerGroups.forEach((group, groupIndex) => {
-    Object.entries(group.regions).forEach(([region, customers]) => {
-        if (!workbookCustomerGroupByRegion.has(region)) {
-            workbookCustomerGroupByRegion.set(region, new Map());
-        }
-        customers.forEach((customer) => {
-            const customerKey = normalizeCustomerOrder(customer);
-            workbookCustomerGroupByRegion.get(region).set(customerKey, groupIndex);
-            if (!workbookRegionsByCustomer.has(customerKey)) {
-                workbookRegionsByCustomer.set(customerKey, new Set());
-            }
-            workbookRegionsByCustomer.get(customerKey).add(region);
-        });
-    });
-});
-const laterWorkbookCustomerGroups = [
-    { region: 'JAWA BARAT', customer: 'greenpulse', fromMonth: '2026-08', groupIndex: 0 },
-    { region: 'JAWA BARAT', customer: 'ksnranca', fromMonth: '2026-06', groupIndex: 2 },
-    { region: 'JAWA BARAT', customer: 'concord', fromMonth: '2026-09', groupIndex: 3 },
-    { region: 'JAWA BARAT', customer: 'kimiafarmaima', fromMonth: '2026-09', groupIndex: 5 },
-    { region: 'JAWA TENGAH', customer: 'jiuqi', fromMonth: '2026-04', groupIndex: 6 },
-];
-function workbookRegionForCustomer(customer) {
-    const regionsForCustomer = workbookRegionsByCustomer.get(normalizeCustomerOrder(customer));
-    return regionsForCustomer?.size === 1 ? [...regionsForCustomer][0] : '';
-}
-function workbookAreaForCustomer(region, customer, month) {
-    if (
-        month === '2026-01'
-        && januaryCentralEastCustomers.has(normalizeCustomerOrder(customer))
-    ) {
-        return 'JAWA TENGAH DAN TIMUR';
-    }
-    const customerKey = normalizeCustomerOrder(customer);
-    const customerRegion = laterWorkbookCustomerGroups.find((group) =>
-        group.customer === customerKey && month >= group.fromMonth);
-    const normalizedRegion = customerRegion?.region
-        || String(region ?? '').trim().toUpperCase()
-        || workbookRegionForCustomer(customer);
-    if (
-        month >= '2026-01'
-        && month < '2026-08'
-        && ['JAWA TENGAH', 'JAWA TIMUR', 'JAWA TENGAH DAN TIMUR'].includes(normalizedRegion)
-    ) {
-        return 'JAWA TENGAH DAN TIMUR';
-    }
-    return normalizedRegion || 'WILAYAH BELUM DIPETAKAN';
-}
 function workbookGroupForCustomer(row, month) {
-    const region = workbookAreaForCustomer(row.region, row.customer, month);
+    const region = averagePriceWorkbookArea(row.region, row.customer, month);
     const customerKey = normalizeCustomerOrder(row.customer);
     if (region === 'JAWA TENGAH DAN TIMUR') {
         const groupIndex = {
@@ -337,7 +165,7 @@ function workbookGroupForCustomer(row, month) {
             : isMayOrLater ? 6 : 7;
         return { index: groupIndex, label: workbookCustomerGroups[groupIndex].label };
     }
-    const groupIndex = workbookCustomerGroupByRegion.get(region)?.get(customerKey);
+    const groupIndex = averagePriceWorkbookGroupIndex(region, customerKey);
     return groupIndex == null
         ? { index: workbookCustomerGroups.length, label: 'Tidak tercantum di file pengguna' }
         : { index: groupIndex, label: workbookCustomerGroups[groupIndex].label };
@@ -937,11 +765,8 @@ export default function WeeklyAveragePricePage() {
         const totalRp = row.rupiah_override != null
             ? Number(row.rupiah_override)
             : calculatedRp;
-        const customerKey = normalizeCustomerOrder(row.customer_key);
-        const customer = selectedMonth === '2026-01'
-            ? januaryCustomerAliases[customerKey] || customerOrderAliases[customerKey] || row.customer
-            : customerOrderAliases[customerKey] || row.customer;
-        const workbookArea = workbookAreaForCustomer(row.region, customer, selectedMonth);
+        const customer = averagePriceCustomerName(row.customer_key, row.customer, selectedMonth);
+        const workbookArea = averagePriceWorkbookArea(row.region, customer, selectedMonth);
         const workbookGroup = workbookGroupForCustomer({ customer, region: workbookArea }, selectedMonth);
         return {
             ...row,
@@ -1044,10 +869,17 @@ export default function WeeklyAveragePricePage() {
         regionTotals.rupiah += row.rupiah;
     });
     const regionalTotals = Array.from(regionalTotalsByName.values());
+    const regionalAverageRows = calculationRows.map((row) => ({
+        ...row,
+        region: row.workbook_area,
+    }));
     const regionalAspByName = new Map(
         regionalTotals
-            .filter((area) => area.sm3 > 0)
-            .map((area) => [area.region, area.rupiah / area.sm3]),
+            .map((area) => [
+                area.region,
+                averagePriceRegionalPrognosis(regionalAverageRows, area.region),
+            ])
+            .filter(([, average]) => average != null),
     );
     const averagePriceRpSm3 = totals.sm3 > 0 ? totals.rupiah / totals.sm3 : 0;
     const customerSuggestions = Array.from(new Map(
