@@ -59,6 +59,17 @@ class DatabaseMigrationTests(unittest.TestCase):
             0,
         )
 
+    def test_customer_fob_migration_adds_marker_column(self):
+        connection = MigrationConnection({"customer_key", "operator"})
+
+        db._ensure_customer_fob_column(connection)
+
+        self.assertIn("is_fob_customer", connection.columns)
+        self.assertIn(
+            "ALTER TABLE customers ADD COLUMN is_fob_customer BOOLEAN NOT NULL DEFAULT FALSE",
+            connection.statements,
+        )
+
     def test_contract_date_migration_adds_missing_columns_only(self):
         connection = MigrationConnection({"proposal_number"})
 

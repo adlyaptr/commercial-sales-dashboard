@@ -76,6 +76,20 @@ def _ensure_customer_off_date_column(connection):
         )
 
 
+def _ensure_customer_fob_column(connection):
+    columns = connection.execute(
+        """
+        SELECT COLUMN_NAME FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'customers'
+        """
+    ).fetchall()
+    if not any(column["COLUMN_NAME"] == "is_fob_customer" for column in columns):
+        connection.execute(
+            "ALTER TABLE customers ADD COLUMN is_fob_customer BOOLEAN "
+            "NOT NULL DEFAULT FALSE"
+        )
+
+
 def initialize_database(connection_factory, app_username, app_password):
     schema_path = Path(__file__).resolve().parent.parent / "database" / "schema.sql"
     schema = schema_path.read_text(encoding="utf-8")
@@ -89,6 +103,7 @@ def initialize_database(connection_factory, app_username, app_password):
         _ensure_sph_sm3_volume_columns(con)
         _ensure_sph_mmbtu_volume_columns_nullable(con)
         _ensure_customer_off_date_column(con)
+        _ensure_customer_fob_column(con)
 
         con.execute(
             "UPDATE sph_proposals SET status='approved',"

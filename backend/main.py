@@ -1002,6 +1002,7 @@ def overlay_sales_order_forecast(
         customer = customers_by_key.get(str(enriched.get("customer_key", "")))
         if customer is not None:
             enriched["operator"] = effective_customer_operator(customer, report_date)
+            enriched["is_fob_customer"] = bool(customer.get("is_fob_customer", False))
         is_off = enriched.get("operator") == "OFF"
         if (
             enriched["report_date"][:7] in summary_override_months
@@ -1119,6 +1120,7 @@ def overlay_sales_order_forecast(
                 "actual": order["so"],
                 "id": None,
                 "manual_fob": False,
+                "is_fob_customer": bool(customer.get("is_fob_customer", False)),
                 "actual_is_forecast": True,
             }
 
@@ -4791,7 +4793,7 @@ def home_summary(request: Request, month: str, through_date: Optional[str] = Non
         rows = con.execute(
             """
             SELECT s.report_date, c.customer_name, c.operator,c.off_from_date,
-                   s.customer_key, s.so, s.actual, s.source_file,
+                   c.is_fob_customer, s.customer_key, s.so, s.actual, s.source_file,
                    c.customer_key LIKE 'manualfob-%%' AS manual_fob
             FROM sales s
             JOIN customers c ON c.customer_key = s.customer_key
@@ -4806,7 +4808,7 @@ def home_summary(request: Request, month: str, through_date: Optional[str] = Non
             (year_start.isoformat(), month_end.isoformat()),
         ).fetchall()
         customer_rows = con.execute(
-            "SELECT customer_key,customer_name,operator,off_from_date FROM customers"
+            "SELECT customer_key,customer_name,operator,off_from_date,is_fob_customer FROM customers"
         ).fetchall()
         manual_so_row = con.execute(
             "SELECT so FROM monthly_so_targets WHERE month_start=%s",
@@ -5057,7 +5059,7 @@ def home_summary_range(request: Request, start_date: str, end_date: str):
     with db() as con:
         rows = con.execute(
             """
-            SELECT s.report_date,c.customer_name,c.operator,c.off_from_date,s.customer_key,
+            SELECT s.report_date,c.customer_name,c.operator,c.off_from_date,c.is_fob_customer,s.customer_key,
                    s.so,s.actual,s.source_file,
                    c.customer_key LIKE 'manualfob-%%' AS manual_fob
             FROM sales s
@@ -5073,7 +5075,7 @@ def home_summary_range(request: Request, start_date: str, end_date: str):
             (start.isoformat(), end.isoformat()),
         ).fetchall()
         customer_rows = con.execute(
-            "SELECT customer_key,customer_name,operator,off_from_date FROM customers"
+            "SELECT customer_key,customer_name,operator,off_from_date,is_fob_customer FROM customers"
         ).fetchall()
         target_rows = con.execute(
             "SELECT month_start,so FROM monthly_so_targets WHERE month_start BETWEEN %s AND %s",
@@ -6217,6 +6219,7 @@ def monthly_summary(
                 c.customer_key,
                 c.customer_name,
                 c.operator,
+                c.is_fob_customer,
                 c.off_from_date,
                 MONTH(s.report_date) AS month_number,
                 SUM(s.so) AS total_so,
@@ -6298,7 +6301,7 @@ def monthly_range_summary(request: Request, start_date: str, end_date: str):
             (start.isoformat(), end.isoformat()),
         ).fetchall()
         customer_rows = con.execute(
-            "SELECT customer_key, customer_name, operator, off_from_date FROM customers"
+            "SELECT customer_key, customer_name, operator, off_from_date, is_fob_customer FROM customers"
         ).fetchall()
 
     actual_imported_dates = _confirmed_actual_import_dates(actual_import_rows)
@@ -6321,6 +6324,7 @@ def monthly_range_summary(request: Request, start_date: str, end_date: str):
             "customer_key": row["customer_key"],
             "customer": row["customer_name"],
             "operator": row["operator"],
+            "is_fob_customer": bool(row.get("is_fob_customer", False)),
             "period": period,
             "so": 0.0,
             "actual": 0.0,
@@ -6356,6 +6360,7 @@ def monthly_range_summary(request: Request, start_date: str, end_date: str):
                 "customer_key": customer["customer_key"],
                 "customer": customer["customer_name"],
                 "operator": "OFF",
+                "is_fob_customer": bool(customer.get("is_fob_customer", False)),
                 "period": period_start.strftime("%Y-%m"),
                 "so": 0.0,
                 "actual": 0.0,
@@ -6795,6 +6800,7 @@ def dashboard(
 
         rows = con.execute("""
             SELECT c.customer_name, c.operator, c.off_from_date, c.customer_key,
+                   c.is_fob_customer,
                    s.so, s.actual, s.id, s.source_file,
                    c.customer_key LIKE 'manualfob-%%' AS manual_fob
             FROM sales s JOIN customers c ON c.customer_key=s.customer_key
@@ -6806,7 +6812,7 @@ def dashboard(
             (report_date,),
         ).fetchone()
         customer_rows = con.execute(
-            "SELECT customer_key, customer_name, operator, off_from_date FROM customers"
+            "SELECT customer_key, customer_name, operator, off_from_date, is_fob_customer FROM customers"
         ).fetchall()
         rows, sales_order_unmapped = overlay_sales_order_forecast(
             [dict(row, report_date=report_date) for row in rows],
@@ -6839,6 +6845,7 @@ def dashboard(
                     "actual": 0.0,
                     "actual_is_forecast": False,
                     "manual_fob": False,
+                    "is_fob_customer": bool(customer.get("is_fob_customer", False)),
                     "diff": 0.0,
                 })
         operator_data = {op: [] for op in (*OPERATORS, "OFF")}
@@ -6854,6 +6861,7 @@ def dashboard(
                 "actual": r["actual"],
                 "actual_is_forecast": r["actual_is_forecast"],
                 "manual_fob": bool(r.get("manual_fob", False)),
+                "fob_customer": bool(r.get("is_fob_customer", False)),
                 "diff": r["diff"],
             }
             if customer_row["manual_fob"] and r.get("id") is not None:
@@ -8966,16 +8974,25 @@ async def save_customer_mappings(request: Request):
 
     normalized_mappings = []
     for mapping in mappings:
+        selected_operator = str(mapping.get("operator", "")).strip().upper()
+        is_fob_customer = selected_operator == "FOB"
+        operator = mapping.get("region_operator") if is_fob_customer else selected_operator
+        customer_key, customer, operator = normalize_customer_mapping(
+            mapping.get("customer"),
+            operator,
+        )
         normalized_mappings.append(
-            normalize_customer_mapping(mapping.get("customer"), mapping.get("operator"))
+            (customer_key, customer, operator, is_fob_customer)
         )
 
     with db() as con:
-        for customer_key, customer, operator in normalized_mappings:
+        for customer_key, customer, operator, is_fob_customer in normalized_mappings:
             con.execute(
-                "INSERT INTO customers(customer_key,customer_name,operator) VALUES(%s,%s,%s) "
-                "ON DUPLICATE KEY UPDATE customer_name=VALUES(customer_name),operator=VALUES(operator)",
-                (customer_key, customer, operator),
+                "INSERT INTO customers(customer_key,customer_name,operator,is_fob_customer) "
+                "VALUES(%s,%s,%s,%s) "
+                "ON DUPLICATE KEY UPDATE customer_name=VALUES(customer_name),"
+                "operator=VALUES(operator),is_fob_customer=VALUES(is_fob_customer)",
+                (customer_key, customer, operator, is_fob_customer),
             )
     return {"ok": True, "saved": len(normalized_mappings)}
 

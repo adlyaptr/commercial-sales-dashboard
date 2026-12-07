@@ -201,7 +201,7 @@ class MemoryDashboard:
             return SimpleNamespace(fetchone=lambda: imported)
 
         if normalized_statement.startswith(
-            "SELECT customer_key, customer_name, operator, off_from_date FROM customers"
+            "SELECT customer_key, customer_name, operator, off_from_date, is_fob_customer FROM customers"
         ):
             return SimpleNamespace(fetchall=lambda: self.customer_rows)
 
@@ -283,7 +283,7 @@ class MemoryHomeSummary:
         if statement.startswith("SELECT so FROM monthly_so_targets"):
             return SimpleNamespace(fetchone=lambda: {"so": 1250})
         if statement.startswith(
-            "SELECT customer_key,customer_name,operator,off_from_date FROM customers"
+            "SELECT customer_key,customer_name,operator,off_from_date,is_fob_customer FROM customers"
         ):
             return SimpleNamespace(fetchall=lambda: [
                 {"customer_key": "setu-a", "customer_name": "SETU Customer", "operator": "SETU"},
@@ -362,7 +362,7 @@ class MemoryHomeSummaryRange:
                 for report_date in self.actual_imported_dates
             ])
         if statement.startswith(
-            "SELECT customer_key,customer_name,operator,off_from_date FROM customers"
+            "SELECT customer_key,customer_name,operator,off_from_date,is_fob_customer FROM customers"
         ):
             return SimpleNamespace(fetchall=lambda: [
                 {"customer_key": "setu-a", "customer_name": "SETU Customer", "operator": "SETU"},
@@ -636,8 +636,33 @@ class ComplaintApiTests(unittest.TestCase):
         self.assertEqual(result, {"ok": True, "saved": 1})
         self.assertEqual(
             mappings_database.rows,
-            [("customernonaktif", "Customer Nonaktif", "OFF")],
+            [("customernonaktif", "Customer Nonaktif", "OFF", False)],
         )
+
+    def test_customer_mapping_api_saves_fob_category_with_region_operator(self):
+        mappings_database = MemoryCustomerMappings()
+        payload = {
+            "mappings": [{
+                "customer": "Customer FOB",
+                "operator": "FOB",
+                "region_operator": "WUNUT",
+            }],
+        }
+        with patch.object(main, "db", return_value=mappings_database):
+            result = asyncio.run(main.save_customer_mappings(FakeRequest(payload)))
+
+        self.assertEqual(result, {"ok": True, "saved": 1})
+        self.assertEqual(
+            mappings_database.rows,
+            [("customerfob", "Customer FOB", "WUNUT", True)],
+        )
+
+    def test_customer_mapping_api_requires_region_operator_for_fob(self):
+        with self.assertRaises(main.HTTPException) as invalid:
+            asyncio.run(main.save_customer_mappings(FakeRequest({
+                "mappings": [{"customer": "Customer FOB", "operator": "FOB"}],
+            })))
+        self.assertEqual(invalid.exception.status_code, 400)
 
     def test_customer_status_api_saves_operator_and_effective_off_date(self):
         database = MemoryCustomerStatus()
@@ -724,6 +749,7 @@ class DashboardApiTests(unittest.TestCase):
                 "actual": 0.0,
                 "actual_is_forecast": False,
                 "manual_fob": False,
+                "fob_customer": False,
                 "diff": 0.0,
             }],
         )

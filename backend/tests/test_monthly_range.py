@@ -86,7 +86,7 @@ class MemoryMonthlyRange:
                 for report_date in self.actual_imported_dates
             ])
         if statement.startswith(
-            "SELECT customer_key, customer_name, operator, off_from_date FROM customers"
+            "SELECT customer_key, customer_name, operator, off_from_date, is_fob_customer FROM customers"
         ):
             return SimpleNamespace(fetchall=lambda: self.customer_rows)
         raise AssertionError(f"Unexpected SQL in monthly range test: {statement}")
@@ -174,6 +174,40 @@ class MonthlyRangeTests(unittest.TestCase):
             [(item["period"], item["so"], item["actual"]) for item in result["items"]],
             [("2025-12", 120, 100), ("2026-01", 80, 75)],
         )
+
+    def test_monthly_range_preserves_fob_customer_marker(self):
+        database = MemoryMonthlyRange(
+            sales_rows=[{
+                "report_date": "2026-01-03",
+                "customer_key": "customer-fob",
+                "customer_name": "Customer FOB",
+                "operator": "SETU",
+                "so": 80,
+                "actual": 75,
+                "source_file": "daily.xlsx",
+                "id": 2,
+                "manual_fob": False,
+                "is_fob_customer": True,
+            }],
+            expected_range=("2026-01-01", "2026-01-31"),
+            customer_rows=[{
+                "customer_key": "customer-fob",
+                "customer_name": "Customer FOB",
+                "operator": "SETU",
+                "is_fob_customer": True,
+            }],
+        )
+        with (
+            patch.object(main, "db", return_value=database),
+            patch.object(main, "get_sales_order_data", return_value={}),
+        ):
+            result = main.monthly_range_summary(
+                FakeRequest(),
+                "2026-01-01",
+                "2026-01-31",
+            )
+
+        self.assertTrue(result["items"][0]["is_fob_customer"])
 
     def test_monthly_range_lists_effective_off_customer_without_sales(self):
         database = MemoryMonthlyRange(

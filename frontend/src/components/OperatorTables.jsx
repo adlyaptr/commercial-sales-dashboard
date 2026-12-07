@@ -48,7 +48,7 @@ function SummaryTable({ title, totals, target, loading = false, error = '' }) {
 }
 
 function getCustomerGroup(row) {
-    if (row.manual_fob) return 'fob';
+    if (row.manual_fob || row.fob_customer) return 'fob';
     const customer = row.customer;
     const name = customer.toLocaleUpperCase('id-ID');
     const customerKey = String(row.customer_key ?? '')

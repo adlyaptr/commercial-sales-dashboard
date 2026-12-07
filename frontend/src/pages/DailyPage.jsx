@@ -51,6 +51,7 @@ export default function DailyPage() {
     const [monthlySummary, setMonthlySummary] = useState(null);
     const [importPreview, setImportPreview] = useState(null);
     const [forecastCustomerMappings, setForecastCustomerMappings] = useState({});
+    const [forecastCustomerRegionOperators, setForecastCustomerRegionOperators] = useState({});
     const [forecastMappingBusy, setForecastMappingBusy] = useState(false);
     const [summaryError, setSummaryError] = useState('');
     const [summaryLoading, setSummaryLoading] = useState(false);
@@ -263,7 +264,8 @@ export default function DailyPage() {
         const customers = new Map();
         for (const item of periodRows) {
             const customerName = String(item.customer ?? '');
-            const isFobCustomer = String(item.customer_key).startsWith('manualfob-')
+            const isFobCustomer = Boolean(item.is_fob_customer)
+                || String(item.customer_key).startsWith('manualfob-')
                 || customerName.toLocaleUpperCase('id-ID').includes('FOB');
             const customerKey = isFobCustomer
                 ? customerName.trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID')
@@ -277,6 +279,7 @@ export default function DailyPage() {
                 actual: 0,
                 actual_is_forecast: false,
                 manual_fob: String(item.customer_key).startsWith('manualfob-'),
+                fob_customer: isFobCustomer,
             };
             customer.so += Number(item.so) || 0;
             customer.actual += Number(item.actual) || 0;
@@ -425,9 +428,12 @@ export default function DailyPage() {
         const mappings = unmappedSalesOrderCustomers.map((customer) => ({
             customer,
             operator: forecastCustomerMappings[customer] ?? '',
+            region_operator: forecastCustomerRegionOperators[customer] ?? '',
         }));
-        if (mappings.some((mapping) => !mapping.operator)) {
-            setNotice({ bad: true, text: 'Pilih operator untuk setiap customer baru sebelum menyimpan.' });
+        if (mappings.some((mapping) => (
+            !mapping.operator || (mapping.operator === 'FOB' && !mapping.region_operator)
+        ))) {
+            setNotice({ bad: true, text: 'Pilih operator dan operator wilayah FOB untuk setiap customer baru sebelum menyimpan.' });
             return;
         }
 
@@ -439,6 +445,7 @@ export default function DailyPage() {
                 body: { mappings },
             });
             setForecastCustomerMappings({});
+            setForecastCustomerRegionOperators({});
 
             try {
                 await refreshForecast();
@@ -608,10 +615,10 @@ export default function DailyPage() {
                             <span>{unmappedSalesOrderCustomers.length} customer baru</span>
                         </div>
                         <p className="mapping-complete">
-                            Pilih operator untuk customer dari spreadsheet. Pemetaan disimpan ke master dan berlaku untuk prognosis berikutnya.
+                            Pilih operator untuk customer dari spreadsheet. Untuk customer FOB, pilih juga operator wilayah. Pemetaan disimpan ke master dan berlaku untuk prognosis berikutnya.
                         </p>
                         <div className="mapping-table-wrap"><table className="mapping-table">
-                            <thead><tr><th>Customer Baru</th><th>Operator</th></tr></thead>
+                            <thead><tr><th>Customer Baru</th><th>Operator / Kategori</th><th>Operator Wilayah FOB</th></tr></thead>
                             <tbody>{unmappedSalesOrderCustomers.map((customer) => (
                                 <tr key={customer}>
                                     <td>{customer}</td>
@@ -628,8 +635,25 @@ export default function DailyPage() {
                                         <option value="KHT">KHT</option>
                                         <option value="BLORA">BLORA</option>
                                         <option value="WUNUT">WUNUT</option>
+                                        <option value="FOB">FOB</option>
                                         <option value="OFF">OFF (Customer nonaktif)</option>
                                     </select></td>
+                                    <td>{forecastCustomerMappings[customer] === 'FOB' && (
+                                        <select
+                                            aria-label={`Operator wilayah FOB untuk ${customer}`}
+                                            value={forecastCustomerRegionOperators[customer] ?? ''}
+                                            onChange={(event) => setForecastCustomerRegionOperators((current) => ({
+                                                ...current,
+                                                [customer]: event.target.value,
+                                            }))}
+                                        >
+                                            <option value="">Pilih operator wilayah</option>
+                                            <option value="SETU">SETU</option>
+                                            <option value="KHT">KHT</option>
+                                            <option value="BLORA">BLORA</option>
+                                            <option value="WUNUT">WUNUT</option>
+                                        </select>
+                                    )}</td>
                                 </tr>
                             ))}</tbody>
                         </table></div>
@@ -638,7 +662,11 @@ export default function DailyPage() {
                             type="button"
                             onClick={saveForecastCustomerMappings}
                             disabled={forecastMappingBusy || unmappedSalesOrderCustomers.some(
-                                (customer) => !forecastCustomerMappings[customer],
+                                (customer) => (
+                                    !forecastCustomerMappings[customer]
+                                    || (forecastCustomerMappings[customer] === 'FOB'
+                                        && !forecastCustomerRegionOperators[customer])
+                                ),
                             )}
                         >
                             {forecastMappingBusy ? 'Menyimpan...' : 'Simpan Pemetaan Customer'}

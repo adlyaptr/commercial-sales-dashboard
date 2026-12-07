@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS customers (
     customer_name TEXT NOT NULL,
     operator VARCHAR(16) NOT NULL,
     off_from_date DATE NULL,
+    is_fob_customer BOOLEAN NOT NULL DEFAULT FALSE,
     CONSTRAINT chk_customers_operator CHECK(operator IN ('SETU','KHT','BLORA','WUNUT','OFF'))
 );
 
