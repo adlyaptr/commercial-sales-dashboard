@@ -1165,9 +1165,7 @@ button { cursor: pointer; }
 #detail-harian.operator-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 #detail-harian .operator-column { display: flex; flex-direction: column; align-self: start; gap: 10px; min-width: 0; }
 #detail-harian .operator-card { align-self: start; }
-#detail-harian .table-wrap { max-height: 480px; overflow-x: hidden; overflow-y: auto; }
-#detail-harian .table-wrap.setu-table-wrap { max-height: none; overflow: visible; }
-#detail-harian .table-wrap.kht-table-wrap { max-height: none; overflow: visible; }
+#detail-harian .table-wrap { max-height: none; overflow: visible; }
 #detail-harian .operator-table { width: 100%; max-width: 430px; min-width: 0; table-layout: fixed; white-space: normal; font-size: 12px; }
 #detail-harian .operator-table th { font-size: 11px; }
 #detail-harian .operator-table th:first-child { width: 34%; }

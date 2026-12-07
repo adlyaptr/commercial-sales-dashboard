@@ -1,7 +1,6 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React from 'react';
 
 const operators = ['SETU', 'KHT', 'BLORA', 'WUNUT', 'OFF'];
-const maxTableHeight = 480;
 const formatNumber = (value) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(value ?? 0));
 const formatPercent = (value) => `${Number(value ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 0 })}%`;
 const formatDate = (value) => value
@@ -75,8 +74,6 @@ function sumRows(rows) {
 function OperatorCard({
     operator,
     rows,
-    tableHeight,
-    tableRef,
     onEditManualFob,
     onDeleteManualFob,
     onEditForecastFob,
@@ -100,7 +97,7 @@ function OperatorCard({
     return (
         <article className={`operator-card ${operator.toLowerCase()}`}>
             <div className="operator-heading"><span className="operator-icon">♟</span><b>{operator}</b><small>{rows.length} Customer</small></div>
-            <div className={`table-wrap ${operator.toLowerCase()}-table-wrap`} ref={tableRef} style={operator === 'SETU' || operator === 'KHT' ? undefined : { maxHeight: `${tableHeight}px` }}><table className="operator-table">
+            <div className={`table-wrap ${operator.toLowerCase()}-table-wrap`}><table className="operator-table">
                 <thead><tr><th>Customer / Kelompok</th><th>SO</th><th>Actual</th><th>Diff</th></tr></thead>
                 <tbody>
                     {groups.length === 0 ? <tr><td colSpan="4" className="empty-row">Tidak ada data pada tanggal ini</td></tr> : groups.map((group) => {
@@ -166,26 +163,6 @@ export default function OperatorTables({
     onEditForecastFob,
     onDeleteForecastFob,
 }) {
-    const khtTableRef = useRef(null);
-    const [tableHeight, setTableHeight] = useState(maxTableHeight);
-
-    useLayoutEffect(() => {
-        const table = khtTableRef.current?.querySelector('table');
-        if (!table) {
-            setTableHeight(maxTableHeight);
-            return undefined;
-        }
-
-        const updateHeight = () => {
-            setTableHeight(Math.min(maxTableHeight, Math.ceil(table.getBoundingClientRect().height)));
-        };
-
-        updateHeight();
-        const observer = new ResizeObserver(updateHeight);
-        observer.observe(table);
-        return () => observer.disconnect();
-    }, [data]);
-
     return (
         <>
             <section className="operator-grid" id="detail-harian">
@@ -193,7 +170,6 @@ export default function OperatorTables({
                     <OperatorCard
                         operator="SETU"
                         rows={data.SETU ?? []}
-                        tableHeight={tableHeight}
                         onEditManualFob={onEditManualFob}
                         onDeleteManualFob={onDeleteManualFob}
                         onEditForecastFob={onEditForecastFob}
@@ -204,8 +180,6 @@ export default function OperatorTables({
                     <OperatorCard
                         operator="KHT"
                         rows={data.KHT ?? []}
-                        tableHeight={tableHeight}
-                        tableRef={khtTableRef}
                         onEditManualFob={onEditManualFob}
                         onDeleteManualFob={onDeleteManualFob}
                         onEditForecastFob={onEditForecastFob}
@@ -227,7 +201,6 @@ export default function OperatorTables({
                     <OperatorCard
                         operator="OFF"
                         rows={data.OFF ?? []}
-                        tableHeight={tableHeight}
                         onEditManualFob={onEditManualFob}
                         onDeleteManualFob={onDeleteManualFob}
                         onEditForecastFob={onEditForecastFob}
@@ -238,7 +211,6 @@ export default function OperatorTables({
                     <OperatorCard
                         operator="BLORA"
                         rows={data.BLORA ?? []}
-                        tableHeight={tableHeight}
                         onEditManualFob={onEditManualFob}
                         onDeleteManualFob={onDeleteManualFob}
                         onEditForecastFob={onEditForecastFob}
@@ -249,7 +221,6 @@ export default function OperatorTables({
                     <OperatorCard
                         operator="WUNUT"
                         rows={data.WUNUT ?? []}
-                        tableHeight={tableHeight}
                         onEditManualFob={onEditManualFob}
                         onDeleteManualFob={onDeleteManualFob}
                     />
