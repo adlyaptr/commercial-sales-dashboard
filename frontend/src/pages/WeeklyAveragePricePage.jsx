@@ -263,6 +263,13 @@ workbookCustomerGroups.forEach((group, groupIndex) => {
         });
     });
 });
+const laterWorkbookCustomerGroups = [
+    { region: 'JAWA BARAT', customer: 'greenpulse', fromMonth: '2026-08', groupIndex: 0 },
+    { region: 'JAWA BARAT', customer: 'ksnranca', fromMonth: '2026-06', groupIndex: 2 },
+    { region: 'JAWA BARAT', customer: 'concord', fromMonth: '2026-09', groupIndex: 3 },
+    { region: 'JAWA BARAT', customer: 'kimiafarmaima', fromMonth: '2026-09', groupIndex: 5 },
+    { region: 'JAWA TENGAH', customer: 'jiuqi', fromMonth: '2026-04', groupIndex: 6 },
+];
 function workbookRegionForCustomer(customer) {
     const regionsForCustomer = workbookRegionsByCustomer.get(normalizeCustomerOrder(customer));
     return regionsForCustomer?.size === 1 ? [...regionsForCustomer][0] : '';
@@ -274,7 +281,11 @@ function workbookAreaForCustomer(region, customer, month) {
     ) {
         return 'JAWA TENGAH DAN TIMUR';
     }
-    const normalizedRegion = String(region ?? '').trim().toUpperCase()
+    const customerKey = normalizeCustomerOrder(customer);
+    const customerRegion = laterWorkbookCustomerGroups.find((group) =>
+        group.customer === customerKey && month >= group.fromMonth);
+    const normalizedRegion = customerRegion?.region
+        || String(region ?? '').trim().toUpperCase()
         || workbookRegionForCustomer(customer);
     if (
         month >= '2026-01'
@@ -285,13 +296,6 @@ function workbookAreaForCustomer(region, customer, month) {
     }
     return normalizedRegion || 'WILAYAH BELUM DIPETAKAN';
 }
-const laterWorkbookCustomerGroups = [
-    { region: 'JAWA BARAT', customer: 'greenpulse', fromMonth: '2026-08', groupIndex: 0 },
-    { region: 'JAWA BARAT', customer: 'ksnranca', fromMonth: '2026-06', groupIndex: 2 },
-    { region: 'JAWA BARAT', customer: 'concord', fromMonth: '2026-09', groupIndex: 3 },
-    { region: 'JAWA BARAT', customer: 'kimiafarmaima', fromMonth: '2026-09', groupIndex: 5 },
-    { region: 'JAWA TENGAH', customer: 'jiuqi', fromMonth: '2026-04', groupIndex: 6 },
-];
 function workbookGroupForCustomer(row, month) {
     const region = workbookAreaForCustomer(row.region, row.customer, month);
     const customerKey = normalizeCustomerOrder(row.customer);
