@@ -1035,6 +1035,7 @@ def overlay_sales_order_forecast(
         enriched_by_key[(enriched["report_date"], str(enriched["customer_key"]))] = enriched
 
     unmapped = set()
+    forecast_customer_keys = set()
     for report_date, orders in sales_orders_by_date.items():
         day = date.fromisoformat(report_date)
         if day < start_date or day > end_date:
@@ -1059,6 +1060,7 @@ def overlay_sales_order_forecast(
                 continue
 
             key = (report_date, str(customer["customer_key"]))
+            forecast_customer_keys.add(key)
             existing = enriched_by_key.get(key)
             if existing is not None:
                 existing_so = float(existing.get("so") or 0)
@@ -1147,6 +1149,19 @@ def overlay_sales_order_forecast(
             row["actual_is_forecast"] = True
 
     rows = list(enriched_by_key.values())
+    if forecast_only_unimported_dates:
+        rows = [
+            row for row in rows
+            if (
+                row["report_date"] in actual_imported_dates
+                or row["report_date"] in forecast_excluded_dates
+                or row.get("manual_fob")
+                or not row.get("is_fob_customer")
+                or (row["report_date"], str(row["customer_key"])) in forecast_customer_keys
+                or float(row.get("so") or 0) != 0
+                or float(row.get("actual") or 0) != 0
+            )
+        ]
     for row in rows:
         row["so"] = float(row.get("so") or 0)
         row["actual"] = float(row.get("actual") or 0)

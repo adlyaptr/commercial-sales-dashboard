@@ -9,6 +9,99 @@ import main
 
 
 class SalesOrderForecastTests(unittest.TestCase):
+    def test_removed_forecast_customer_is_hidden_when_it_has_no_actual(self):
+        future_date = main._business_today() + timedelta(days=14)
+        report_date = future_date.isoformat()
+        customer = {
+            "customer_key": "customer-fob",
+            "customer_name": "Customer FOB",
+            "operator": "SETU",
+            "is_fob_customer": True,
+        }
+
+        rows, _ = main.overlay_sales_order_forecast(
+            [{
+                "report_date": report_date,
+                "customer_key": "customer-fob",
+                "customer_name": "Customer FOB",
+                "operator": "SETU",
+                "so": 300,
+                "actual": 250,
+                "source_file": "stale-import.xlsx",
+                "manual_fob": False,
+            }],
+            [customer],
+            {},
+            future_date,
+            future_date,
+            forecast_only_unimported_dates=True,
+        )
+
+        self.assertEqual(rows, [])
+
+    def test_zero_forecast_customer_stays_visible_when_present_in_sheet(self):
+        future_date = main._business_today() + timedelta(days=14)
+        report_date = future_date.isoformat()
+        customer = {
+            "customer_key": "customer-fob",
+            "customer_name": "Customer FOB",
+            "operator": "SETU",
+            "is_fob_customer": True,
+        }
+
+        rows, _ = main.overlay_sales_order_forecast(
+            [{
+                "report_date": report_date,
+                "customer_key": "customer-fob",
+                "customer_name": "Customer FOB",
+                "operator": "SETU",
+                "so": 300,
+                "actual": 250,
+                "source_file": "stale-import.xlsx",
+                "manual_fob": False,
+            }],
+            [customer],
+            {report_date: [{"customer": "Customer FOB", "so": 0}]},
+            future_date,
+            future_date,
+            forecast_only_unimported_dates=True,
+        )
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["so"], 0)
+        self.assertTrue(rows[0]["is_fob_customer"])
+
+    def test_confirmed_actual_stays_visible_when_customer_leaves_forecast_sheet(self):
+        report_date = main._business_today().isoformat()
+        customer = {
+            "customer_key": "customer-fob",
+            "customer_name": "Customer FOB",
+            "operator": "SETU",
+            "is_fob_customer": True,
+        }
+
+        rows, _ = main.overlay_sales_order_forecast(
+            [{
+                "report_date": report_date,
+                "customer_key": "customer-fob",
+                "customer_name": "Customer FOB",
+                "operator": "SETU",
+                "so": 300,
+                "actual": 25,
+                "source_file": "daily.xlsx",
+                "manual_fob": False,
+            }],
+            [customer],
+            {},
+            date.fromisoformat(report_date),
+            date.fromisoformat(report_date),
+            actual_imported_dates={report_date},
+            forecast_only_unimported_dates=True,
+        )
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["actual"], 25)
+
     def test_customer_off_date_preserves_kht_history_and_stops_future_forecast(self):
         customer = {
             "customer_key": "tomimoto",
