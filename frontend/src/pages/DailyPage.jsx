@@ -591,7 +591,10 @@ export default function DailyPage() {
                 },
             });
             setForecastFobEdit(null);
-            setNotice({ bad: false, text: `Prognosa FOB "${forecastFobEdit.customer}" berhasil diperbarui.` });
+            setNotice({
+                bad: false,
+                text: `${actual > 0 ? 'Data FOB' : 'Prognosa FOB'} "${forecastFobEdit.customer}" berhasil diperbarui.`,
+            });
             await refreshDashboard(forecastFobEdit.date);
         } catch (error) {
             setNotice({ bad: true, text: error.message });
@@ -603,7 +606,7 @@ export default function DailyPage() {
     async function deleteForecastFob(row) {
         const reportDate = dashboard?.report_date ?? selectedDate;
         if (!reportDate) {
-            setNotice({ bad: true, text: 'Pilih tanggal sebelum menyembunyikan prognosa FOB.' });
+            setNotice({ bad: true, text: 'Pilih tanggal sebelum menyembunyikan data FOB.' });
             return;
         }
 
@@ -633,7 +636,7 @@ export default function DailyPage() {
             }
             const successText = isManual
                 ? `Data FOB "${fobDeleteTarget.customer}" berhasil dihapus.`
-                : `Prognosa FOB "${fobDeleteTarget.customer}" disembunyikan untuk ${fobDeleteTarget.reportDate}.`;
+                : `Data FOB "${fobDeleteTarget.customer}" disembunyikan untuk ${fobDeleteTarget.reportDate}.`;
             const refreshDate = fobDeleteTarget.reportDate;
             setFobDeleteTarget(null);
             setNotice({ bad: false, text: successText });
@@ -805,7 +808,7 @@ export default function DailyPage() {
                     <span>
                         {fobDeleteTarget.type === 'manual'
                             ? `Hapus data FOB "${fobDeleteTarget.customer}" pada tanggal ${fobDeleteTarget.reportDate}?`
-                            : `Sembunyikan prognosa FOB "${fobDeleteTarget.customer}" pada tanggal ${fobDeleteTarget.reportDate}?`}
+                            : `Sembunyikan data FOB "${fobDeleteTarget.customer}" pada tanggal ${fobDeleteTarget.reportDate}?`}
                     </span>
                     <div className="fob-delete-confirmation-actions">
                         <button
@@ -821,7 +824,7 @@ export default function DailyPage() {
                             onClick={confirmDeleteFob}
                             disabled={fobDeleteTarget.type === 'manual' ? fobSaving : forecastFobSaving}
                         >
-                            {fobDeleteTarget.type === 'manual' ? 'Hapus FOB' : 'Sembunyikan prognosa'}
+                            {fobDeleteTarget.type === 'manual' ? 'Hapus FOB' : 'Sembunyikan FOB'}
                         </button>
                     </div>
                 </div>
@@ -921,7 +924,7 @@ export default function DailyPage() {
                 onSubmit={saveForecastFobEdit}
             >
                 <div className="manual-fob-heading">
-                    <b>Edit Prognosa FOB</b>
+                    <b>Edit Data FOB</b>
                     <small>Perubahan hanya berlaku untuk tanggal laporan ini dan tidak mengubah spreadsheet.</small>
                 </div>
                 <div className="manual-fob-fields">

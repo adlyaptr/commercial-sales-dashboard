@@ -1254,10 +1254,12 @@ def apply_forecast_fob_overrides(rows, overrides, actual_imported_dates=()):
             continue
 
         if row.get("actual_is_forecast"):
+            actual_value = float(override["actual"] or 0)
             row = {
                 **row,
                 "so": float(override["so"] or 0),
-                "actual": float(override["actual"] or 0),
+                "actual": actual_value,
+                "actual_is_forecast": actual_value == 0,
                 "actual_is_forecast_override": True,
             }
             row["diff"] = row["actual"] - row["so"]

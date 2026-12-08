@@ -116,7 +116,9 @@ function OperatorCard({
                                         <td title={row.customer === 'KSN' ? 'KSNI-M' : row.customer}>
                                             {row.customer === 'KSN' ? 'KSNI-M' : row.customer}
                                             {((row.manual_fob && (onEditManualFob || onDeleteManualFob))
-                                                || (row.fob_customer && row.actual_is_forecast && (onEditForecastFob || onDeleteForecastFob))) && <span className="manual-fob-row-actions">
+                                                || (row.fob_customer
+                                                    && (row.actual_is_forecast || row.actual_is_forecast_override)
+                                                    && (onEditForecastFob || onDeleteForecastFob))) && <span className="manual-fob-row-actions">
                                                 {row.manual_fob
                                                     ? onEditManualFob && <button type="button" onClick={() => onEditManualFob(row, operator)}>Edit</button>
                                                     : onEditForecastFob && <button type="button" onClick={() => onEditForecastFob(row)}>Edit</button>}
