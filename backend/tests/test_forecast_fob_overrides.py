@@ -140,7 +140,7 @@ class ForecastFobOverrideTests(unittest.TestCase):
         self.assertTrue(result[0]["actual_is_forecast_override"])
         self.assertEqual(row["so"], 100)
 
-    def test_local_zero_actual_remains_a_forecast(self):
+    def test_local_zero_actual_is_not_a_forecast_after_admin_edit(self):
         row = {
             "report_date": "2026-12-07",
             "customer_key": "customer-fob",
@@ -161,7 +161,8 @@ class ForecastFobOverrideTests(unittest.TestCase):
         result = main.apply_forecast_fob_overrides([row], [override])
 
         self.assertEqual(result[0]["actual"], 0)
-        self.assertTrue(result[0]["actual_is_forecast"])
+        self.assertFalse(result[0]["actual_is_forecast"])
+        self.assertTrue(result[0]["actual_is_forecast_override"])
 
     def test_local_values_override_forecast_on_imported_date_but_not_confirmed_actual(self):
         forecast_row = {

@@ -593,7 +593,7 @@ export default function DailyPage() {
             setForecastFobEdit(null);
             setNotice({
                 bad: false,
-                text: `${actual > 0 ? 'Data FOB' : 'Prognosa FOB'} "${forecastFobEdit.customer}" berhasil diperbarui.`,
+                text: `Data FOB "${forecastFobEdit.customer}" berhasil diperbarui.`,
             });
             await refreshDashboard(forecastFobEdit.date);
         } catch (error) {
