@@ -22,6 +22,7 @@ class MemoryManualSales:
     def __init__(self):
         self.customers = {}
         self.sales = {}
+        self.customer_references = set()
         self.next_id = 1
 
     def __enter__(self):
@@ -110,7 +111,10 @@ class MemoryManualSales:
 
         if statement.startswith("DELETE FROM customers"):
             customer_key = parameters[0]
-            if not any(sale["customer_key"] == customer_key for sale in self.sales.values()):
+            if (
+                not any(sale["customer_key"] == customer_key for sale in self.sales.values())
+                and customer_key not in self.customer_references
+            ):
                 self.customers.pop(customer_key, None)
             return SimpleNamespace(rowcount=1)
 
@@ -182,6 +186,21 @@ class ManualFobSalesTests(unittest.TestCase):
         })
         self.assertEqual(self.delete(1), {"ok": True})
         self.assertEqual(self.database.sales, {})
+
+    def test_delete_manual_fob_keeps_customer_referenced_by_other_data(self):
+        self.save({
+            "date": "2026-05-19",
+            "customer": "FOB Customer A",
+            "operator": "SETU",
+            "so": 15000,
+            "actual": 2065,
+        })
+        customer_key = self.database.sales[1]["customer_key"]
+        self.database.customer_references.add(customer_key)
+
+        self.assertEqual(self.delete(1), {"ok": True})
+        self.assertEqual(self.database.sales, {})
+        self.assertIn(customer_key, self.database.customers)
 
     def test_rejects_invalid_date_operator_and_negative_amount(self):
         base = {"date": "2026-08-31", "customer": "FOB Customer A", "operator": "KHT", "so": 100, "actual": 90}

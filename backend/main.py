@@ -4808,8 +4808,11 @@ def delete_manual_fob_sale(sale_id: int, request: Request):
         con.execute("DELETE FROM sales WHERE id=%s", (sale_id,))
         con.execute(
             "DELETE FROM customers WHERE customer_key=%s "
-            "AND NOT EXISTS (SELECT 1 FROM sales WHERE customer_key=%s)",
-            (sale["customer_key"], sale["customer_key"]),
+            "AND NOT EXISTS (SELECT 1 FROM sales WHERE customer_key=%s) "
+            "AND NOT EXISTS (SELECT 1 FROM forecast_fob_overrides WHERE customer_key=%s) "
+            "AND NOT EXISTS (SELECT 1 FROM weekly_average_price_inputs WHERE customer_key=%s) "
+            "AND NOT EXISTS (SELECT 1 FROM monthly_average_price_inputs WHERE customer_key=%s)",
+            (sale["customer_key"],) * 5,
         )
 
     return {"ok": True}

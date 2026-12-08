@@ -25,7 +25,9 @@ export async function api(path, options = {}) {
     const payload = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-        const error = new Error(payload.detail || payload.message || 'Permintaan gagal.');
+        const error = new Error(
+            payload.detail || payload.message || `Permintaan gagal (HTTP ${response.status}).`,
+        );
         error.status = response.status;
         error.payload = payload;
         throw error;
