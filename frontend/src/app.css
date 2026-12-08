@@ -695,6 +695,10 @@ button { cursor: pointer; }
   background: #e8f7ee; color: #176d4b; border: 1px solid #b9e4ca;
 }
 .notice.bad { background: #fff0ef; color: #b52d35; border-color: #f3c9c6; }
+.fob-delete-confirmation { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.fob-delete-confirmation-actions { display: flex; align-items: center; gap: 8px; }
+.fob-delete-confirmation-actions button:not(.primary) { padding: 8px 12px; border: 1px solid #b9d5c6; border-radius: 7px; color: #176d4b; background: #fff; font-weight: 700; cursor: pointer; }
+.fob-delete-confirmation-actions button:disabled { opacity: .55; cursor: wait; }
 
 /* ===== KPI CARDS ===== */
 .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }

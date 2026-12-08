@@ -43,6 +43,7 @@ export default function DailyPage() {
     const [previewBusy, setPreviewBusy] = useState(false);
     const [fobSaving, setFobSaving] = useState(false);
     const [editingFob, setEditingFob] = useState(null);
+    const [fobDeleteTarget, setFobDeleteTarget] = useState(null);
     const [forecastFobEdit, setForecastFobEdit] = useState(null);
     const [forecastFobSaving, setForecastFobSaving] = useState(false);
     const [customerMappings, setCustomerMappings] = useState([]);
@@ -116,6 +117,15 @@ export default function DailyPage() {
             });
         }
     }, [forecastFobEdit?.customer_key, forecastFobEdit?.date]);
+
+    useEffect(() => {
+        if (fobDeleteTarget) {
+            document.querySelector('.fob-delete-confirmation')?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest',
+            });
+        }
+    }, [fobDeleteTarget]);
 
     useEffect(() => {
         if (!canSyncDailySales) return undefined;
@@ -543,21 +553,12 @@ export default function DailyPage() {
             return;
         }
         const reportDate = dashboard?.report_date ?? selectedDate;
-        if (!window.confirm(`Hapus data FOB "${row.customer}" pada tanggal ${reportDate}?`)) {
-            return;
-        }
-
-        setFobSaving(true);
-        setNotice(null);
-        try {
-            await api(`/api/manual-fob-sales/${row.manual_fob_id}`, { method: 'DELETE' });
-            setNotice({ bad: false, text: `Data FOB "${row.customer}" berhasil dihapus.` });
-            await refreshDashboard();
-        } catch (error) {
-            setNotice({ bad: true, text: error.message });
-        } finally {
-            setFobSaving(false);
-        }
+        setFobDeleteTarget({
+            type: 'manual',
+            id: row.manual_fob_id,
+            customer: row.customer,
+            reportDate,
+        });
     }
 
     function editForecastFob(row) {
@@ -603,26 +604,53 @@ export default function DailyPage() {
 
     async function deleteForecastFob(row) {
         const reportDate = dashboard?.report_date ?? selectedDate;
-        if (!reportDate || !window.confirm(
-            `Sembunyikan prognosa FOB "${row.customer}" pada tanggal ${reportDate}?`,
-        )) {
+        if (!reportDate) {
+            setNotice({ bad: true, text: 'Pilih tanggal sebelum menyembunyikan prognosa FOB.' });
             return;
         }
 
-        setForecastFobSaving(true);
+        setFobDeleteTarget({
+            type: 'forecast',
+            customerKey: row.customer_key,
+            customer: row.customer,
+            reportDate,
+        });
+    }
+
+    async function confirmDeleteFob() {
+        if (!fobDeleteTarget) return;
+        const isManual = fobDeleteTarget.type === 'manual';
+        const setSaving = isManual ? setFobSaving : setForecastFobSaving;
+        setSaving(true);
         setNotice(null);
         try {
-            const query = new URLSearchParams({
-                report_date: reportDate,
-                customer_key: row.customer_key,
-            });
-            await api(`/api/forecast-fob-override?${query.toString()}`, { method: 'DELETE' });
-            setNotice({ bad: false, text: `Prognosa FOB "${row.customer}" disembunyikan untuk ${reportDate}.` });
-            await refreshDashboard(reportDate);
+            if (isManual) {
+                await api(`/api/manual-fob-sales/${fobDeleteTarget.id}`, { method: 'DELETE' });
+            } else {
+                const query = new URLSearchParams({
+                    report_date: fobDeleteTarget.reportDate,
+                    customer_key: fobDeleteTarget.customerKey,
+                });
+                await api(`/api/forecast-fob-override?${query.toString()}`, { method: 'DELETE' });
+            }
+            const successText = isManual
+                ? `Data FOB "${fobDeleteTarget.customer}" berhasil dihapus.`
+                : `Prognosa FOB "${fobDeleteTarget.customer}" disembunyikan untuk ${fobDeleteTarget.reportDate}.`;
+            const refreshDate = fobDeleteTarget.reportDate;
+            setFobDeleteTarget(null);
+            setNotice({ bad: false, text: successText });
+            try {
+                await refreshDashboard(isManual ? undefined : refreshDate);
+            } catch (error) {
+                setNotice({
+                    bad: true,
+                    text: `${successText} Tabel gagal dimuat ulang: ${error.message}`,
+                });
+            }
         } catch (error) {
             setNotice({ bad: true, text: error.message });
         } finally {
-            setForecastFobSaving(false);
+            setSaving(false);
         }
     }
 
@@ -787,6 +815,32 @@ export default function DailyPage() {
                     <button className="primary" type="button" onClick={showSelectedDateForFob}>
                         Tampilkan tanggal tunggal
                     </button>
+                </div>
+            )}
+            {fobDeleteTarget && (
+                <div className="notice fob-delete-confirmation" role="group" aria-label="Konfirmasi aksi FOB">
+                    <span>
+                        {fobDeleteTarget.type === 'manual'
+                            ? `Hapus data FOB "${fobDeleteTarget.customer}" pada tanggal ${fobDeleteTarget.reportDate}?`
+                            : `Sembunyikan prognosa FOB "${fobDeleteTarget.customer}" pada tanggal ${fobDeleteTarget.reportDate}?`}
+                    </span>
+                    <div className="fob-delete-confirmation-actions">
+                        <button
+                            type="button"
+                            onClick={() => setFobDeleteTarget(null)}
+                            disabled={fobDeleteTarget.type === 'manual' ? fobSaving : forecastFobSaving}
+                        >
+                            Batal
+                        </button>
+                        <button
+                            className="primary"
+                            type="button"
+                            onClick={confirmDeleteFob}
+                            disabled={fobDeleteTarget.type === 'manual' ? fobSaving : forecastFobSaving}
+                        >
+                            {fobDeleteTarget.type === 'manual' ? 'Hapus FOB' : 'Sembunyikan prognosa'}
+                        </button>
+                    </div>
                 </div>
             )}
             <OperatorTables
