@@ -102,6 +102,93 @@ class SalesOrderForecastTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["actual"], 25)
 
+    def test_fob_forecast_from_sheet_is_visible_on_confirmed_actual_date(self):
+        report_date = main._business_today().isoformat()
+        customer = {
+            "customer_key": "manualfob-blora-existing",
+            "customer_name": "KANAKA",
+            "operator": "BLORA",
+            "is_fob_customer": False,
+        }
+
+        rows, unmapped = main.overlay_sales_order_forecast(
+            [],
+            [customer],
+            {report_date: [{"customer": "KANAKA", "so": 1000}]},
+            date.fromisoformat(report_date),
+            date.fromisoformat(report_date),
+            actual_imported_dates={report_date},
+            forecast_only_unimported_dates=True,
+        )
+
+        self.assertEqual(unmapped, [])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["operator"], "BLORA")
+        self.assertEqual(rows[0]["so"], 1000)
+        self.assertEqual(rows[0]["actual"], 0)
+        self.assertTrue(rows[0]["is_fob_customer"])
+        self.assertTrue(rows[0]["actual_is_forecast"])
+
+    def test_unmapped_sheet_customer_is_reported_on_confirmed_actual_date(self):
+        report_date = main._business_today().isoformat()
+
+        rows, unmapped = main.overlay_sales_order_forecast(
+            [],
+            [],
+            {report_date: [{"customer": "KANAKA", "so": 1000}]},
+            date.fromisoformat(report_date),
+            date.fromisoformat(report_date),
+            actual_imported_dates={report_date},
+            forecast_only_unimported_dates=True,
+        )
+
+        self.assertEqual(rows, [])
+        self.assertEqual(unmapped, ["KANAKA"])
+
+    def test_duplicate_manual_fob_mappings_resolve_by_operator_and_date(self):
+        first_date = main._business_today().isoformat()
+        second_date = (main._business_today() + timedelta(days=1)).isoformat()
+        existing_key = "manualfob-blora-date-entry"
+        canonical_key = "manualfob-blora-canonical"
+        customers = [
+            {
+                "customer_key": existing_key,
+                "customer_name": "KANAKA",
+                "operator": "BLORA",
+            },
+            {
+                "customer_key": canonical_key,
+                "customer_name": "KANAKA",
+                "operator": "BLORA",
+            },
+        ]
+
+        rows, _ = main.overlay_sales_order_forecast(
+            [{
+                "report_date": first_date,
+                "customer_key": existing_key,
+                "customer_name": "KANAKA",
+                "operator": "BLORA",
+                "so": 100,
+                "actual": 25,
+                "source_file": "manual-fob",
+                "manual_fob": True,
+            }],
+            customers,
+            {
+                first_date: [{"customer": "KANAKA", "so": 100}],
+                second_date: [{"customer": "KANAKA", "so": 150}],
+            },
+            date.fromisoformat(first_date),
+            date.fromisoformat(second_date),
+            forecast_only_unimported_dates=True,
+        )
+
+        by_date = {row["report_date"]: row for row in rows}
+        self.assertEqual(set(by_date), {first_date, second_date})
+        self.assertEqual(by_date[first_date]["actual"], 25)
+        self.assertEqual(by_date[second_date]["customer_key"], canonical_key)
+
     def test_customer_off_date_preserves_kht_history_and_stops_future_forecast(self):
         customer = {
             "customer_key": "tomimoto",

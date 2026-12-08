@@ -979,16 +979,40 @@ def overlay_sales_order_forecast(
             if candidate:
                 customer_lookup.setdefault(candidate, {})[key] = customer
 
-    def resolve_customer(name):
-        name_key = norm(name)
-        matches = customer_lookup.get(name_key, {})
-        if len(matches) == 1:
-            return next(iter(matches.values()))
-        if matches:
+    def is_fob_customer(customer):
+        return bool(customer.get("is_fob_customer")) or str(
+            customer.get("customer_key", "")
+        ).startswith("manualfob-")
+
+    def resolve_customer(name, report_date):
+        def resolve_matches(matches):
+            if len(matches) == 1:
+                return next(iter(matches.values()))
+            if not matches:
+                return None
+
+            existing_keys = [
+                key for key in matches
+                if (report_date, key) in enriched_by_key
+            ]
+            if len(existing_keys) == 1:
+                return matches[existing_keys[0]]
+
+            candidates = list(matches.values())
+            operators = {
+                effective_customer_operator(customer, report_date)
+                for customer in candidates
+            }
+            if len(operators) == 1 and all(is_fob_customer(customer) for customer in candidates):
+                return min(candidates, key=lambda customer: str(customer["customer_key"]))
             return None
+
+        name_key = norm(name)
+        exact_match = resolve_matches(customer_lookup.get(name_key, {}))
+        if exact_match:
+            return exact_match
         base_name = re.sub(r"\s*\([^)]*\)\s*$", "", str(name)).strip()
-        base_matches = customer_lookup.get(norm(base_name), {})
-        return next(iter(base_matches.values())) if len(base_matches) == 1 else None
+        return resolve_matches(customer_lookup.get(norm(base_name), {}))
 
     enriched_by_key = {}
     dates_with_nonzero_actual = set()
@@ -1002,7 +1026,7 @@ def overlay_sales_order_forecast(
         customer = customers_by_key.get(str(enriched.get("customer_key", "")))
         if customer is not None:
             enriched["operator"] = effective_customer_operator(customer, report_date)
-            enriched["is_fob_customer"] = bool(customer.get("is_fob_customer", False))
+            enriched["is_fob_customer"] = is_fob_customer(customer)
         is_off = enriched.get("operator") == "OFF"
         if (
             enriched["report_date"][:7] in summary_override_months
@@ -1041,19 +1065,22 @@ def overlay_sales_order_forecast(
         if day < start_date or day > end_date:
             continue
         if (
-            report_date in actual_imported_dates
-            or report_date in forecast_excluded_dates
+            report_date in forecast_excluded_dates
             or (
                 report_date[:7] in summary_override_months
                 and report_date in imported_sales_order_dates
             )
         ):
             continue
+        is_actual_imported_date = report_date in actual_imported_dates
         for order in orders:
-            customer = resolve_customer(order["customer"])
+            customer = resolve_customer(order["customer"], report_date)
             if customer is None:
                 if order["so"] != 0:
                     unmapped.add(order["customer"])
+                continue
+            customer_is_fob = is_fob_customer(customer)
+            if is_actual_imported_date and not customer_is_fob:
                 continue
             operator = effective_customer_operator(customer, report_date)
             if operator == "OFF":
@@ -1062,6 +1089,27 @@ def overlay_sales_order_forecast(
             key = (report_date, str(customer["customer_key"]))
             forecast_customer_keys.add(key)
             existing = enriched_by_key.get(key)
+            if is_actual_imported_date:
+                if existing is None:
+                    enriched_by_key[key] = {
+                        "report_date": report_date,
+                        "customer_key": customer["customer_key"],
+                        "customer_name": customer["customer_name"],
+                        "operator": operator,
+                        "so": order["so"],
+                        "actual": 0.0,
+                        "id": None,
+                        "manual_fob": False,
+                        "is_fob_customer": True,
+                        "actual_is_forecast": True,
+                    }
+                elif (
+                    not existing.get("manual_fob")
+                    and float(existing.get("so") or 0) == 0
+                ):
+                    existing["so"] = order["so"]
+                continue
+
             if existing is not None:
                 existing_so = float(existing.get("so") or 0)
                 preserve_existing_so = False
@@ -1122,7 +1170,7 @@ def overlay_sales_order_forecast(
                 "actual": order["so"],
                 "id": None,
                 "manual_fob": False,
-                "is_fob_customer": bool(customer.get("is_fob_customer", False)),
+                "is_fob_customer": customer_is_fob,
                 "actual_is_forecast": True,
             }
 
@@ -1197,7 +1245,10 @@ def apply_forecast_fob_overrides(rows, overrides, actual_imported_dates=()):
             continue
 
         if bool(override["is_hidden"]):
-            if report_date not in actual_imported_dates:
+            if (
+                report_date not in actual_imported_dates
+                or row.get("actual_is_forecast")
+            ):
                 continue
             result.append(row)
             continue
@@ -4689,8 +4740,10 @@ async def save_manual_fob_sale(request: Request):
             customer_key = existing["customer_key"]
 
         con.execute(
-            "INSERT INTO customers(customer_key,customer_name,operator) VALUES(%s,%s,%s) "
-            "ON DUPLICATE KEY UPDATE customer_name=VALUES(customer_name),operator=VALUES(operator)",
+            "INSERT INTO customers(customer_key,customer_name,operator,is_fob_customer) "
+            "VALUES(%s,%s,%s,TRUE) "
+            "ON DUPLICATE KEY UPDATE customer_name=VALUES(customer_name),"
+            "operator=VALUES(operator),is_fob_customer=TRUE",
             (customer_key, customer, operator),
         )
         con.execute(
@@ -4770,20 +4823,16 @@ async def update_manual_fob_sale(sale_id: int, request: Request):
             )
 
         con.execute(
-            "INSERT INTO customers(customer_key,customer_name,operator) VALUES(%s,%s,%s) "
-            "ON DUPLICATE KEY UPDATE customer_name=VALUES(customer_name),operator=VALUES(operator)",
+            "INSERT INTO customers(customer_key,customer_name,operator,is_fob_customer) "
+            "VALUES(%s,%s,%s,TRUE) "
+            "ON DUPLICATE KEY UPDATE customer_name=VALUES(customer_name),"
+            "operator=VALUES(operator),is_fob_customer=TRUE",
             (customer_key, customer, operator),
         )
         con.execute(
             "UPDATE sales SET customer_key=%s,so=%s,actual=%s,imported_at=%s WHERE id=%s",
             (customer_key, so_value, actual_value, imported_at, sale_id),
         )
-        if customer_key != sale["customer_key"]:
-            con.execute(
-                "DELETE FROM customers WHERE customer_key=%s "
-                "AND NOT EXISTS (SELECT 1 FROM sales WHERE customer_key=%s)",
-                (sale["customer_key"], sale["customer_key"]),
-            )
 
     return {"ok": True, "diff": actual_value - so_value}
 
@@ -4806,14 +4855,6 @@ def delete_manual_fob_sale(sale_id: int, request: Request):
             raise HTTPException(status_code=404, detail="Data FOB manual tidak ditemukan.")
 
         con.execute("DELETE FROM sales WHERE id=%s", (sale_id,))
-        con.execute(
-            "DELETE FROM customers WHERE customer_key=%s "
-            "AND NOT EXISTS (SELECT 1 FROM sales WHERE customer_key=%s) "
-            "AND NOT EXISTS (SELECT 1 FROM forecast_fob_overrides WHERE customer_key=%s) "
-            "AND NOT EXISTS (SELECT 1 FROM weekly_average_price_inputs WHERE customer_key=%s) "
-            "AND NOT EXISTS (SELECT 1 FROM monthly_average_price_inputs WHERE customer_key=%s)",
-            (sale["customer_key"],) * 5,
-        )
 
     return {"ok": True}
 

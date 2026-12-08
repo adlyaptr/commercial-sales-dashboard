@@ -22,7 +22,6 @@ class MemoryManualSales:
     def __init__(self):
         self.customers = {}
         self.sales = {}
-        self.customer_references = set()
         self.next_id = 1
 
     def __enter__(self):
@@ -36,7 +35,11 @@ class MemoryManualSales:
         parameters = parameters or ()
         if statement.startswith("INSERT INTO customers"):
             key, customer, operator = parameters
-            self.customers[key] = {"customer": customer, "operator": operator}
+            self.customers[key] = {
+                "customer": customer,
+                "operator": operator,
+                "is_fob_customer": True,
+            }
             return SimpleNamespace(rowcount=1)
 
         if "SELECT s.customer_key" in statement and "LOWER(c.customer_name)" in statement:
@@ -109,15 +112,6 @@ class MemoryManualSales:
             self.sales.pop(parameters[0], None)
             return SimpleNamespace(rowcount=1)
 
-        if statement.startswith("DELETE FROM customers"):
-            customer_key = parameters[0]
-            if (
-                not any(sale["customer_key"] == customer_key for sale in self.sales.values())
-                and customer_key not in self.customer_references
-            ):
-                self.customers.pop(customer_key, None)
-            return SimpleNamespace(rowcount=1)
-
         raise AssertionError(f"Unexpected SQL in test: {statement}")
 
 
@@ -158,7 +152,11 @@ class ManualFobSalesTests(unittest.TestCase):
         self.assertEqual(len(self.database.sales), 1)
         self.assertEqual(len(self.database.customers), 1)
         saved_customer = next(iter(self.database.customers.values()))
-        self.assertEqual(saved_customer, {"customer": "fob customer a", "operator": "KHT"})
+        self.assertEqual(saved_customer, {
+            "customer": "fob customer a",
+            "operator": "KHT",
+            "is_fob_customer": True,
+        })
         self.assertEqual(next(iter(self.database.sales.values()))["so"], 100)
 
     def test_update_and_delete_manual_fob_sale(self):
@@ -183,21 +181,9 @@ class ManualFobSalesTests(unittest.TestCase):
         self.assertEqual(self.database.customers[self.database.sales[1]["customer_key"]], {
             "customer": "FOB Customer B",
             "operator": "KHT",
-        })
-        self.assertEqual(self.delete(1), {"ok": True})
-        self.assertEqual(self.database.sales, {})
-
-    def test_delete_manual_fob_keeps_customer_referenced_by_other_data(self):
-        self.save({
-            "date": "2026-05-19",
-            "customer": "FOB Customer A",
-            "operator": "SETU",
-            "so": 15000,
-            "actual": 2065,
+            "is_fob_customer": True,
         })
         customer_key = self.database.sales[1]["customer_key"]
-        self.database.customer_references.add(customer_key)
-
         self.assertEqual(self.delete(1), {"ok": True})
         self.assertEqual(self.database.sales, {})
         self.assertIn(customer_key, self.database.customers)

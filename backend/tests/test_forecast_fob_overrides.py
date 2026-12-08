@@ -100,6 +100,14 @@ class ForecastFobOverrideTests(unittest.TestCase):
         )
         self.assertEqual(
             main.apply_forecast_fob_overrides(
+                [forecast_row],
+                [override],
+                actual_imported_dates={"2026-12-07"},
+            ),
+            [],
+        )
+        self.assertEqual(
+            main.apply_forecast_fob_overrides(
                 [confirmed_row],
                 [override],
                 actual_imported_dates={"2026-12-07"},
