@@ -2201,7 +2201,7 @@ textarea:focus-visible, a:focus-visible {
 /* Charts layout */
 .monthly-charts {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
   gap: 9px;
   margin-bottom: 11px;
@@ -2361,13 +2361,13 @@ textarea:focus-visible, a:focus-visible {
 
 /* Regional doughnut chart and legend */
 .monthly-region-content {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
   flex: 1 1 auto;
-  flex-direction: column;
   min-height: 0;
   align-items: center;
-  justify-content: space-evenly;
-  gap: 6px;
+  justify-content: center;
+  gap: 12px;
   padding: 2px 0;
 }
 
@@ -2376,11 +2376,12 @@ textarea:focus-visible, a:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: min(100%, 280px);
+  width: min(100%, 260px);
   aspect-ratio: 1;
   flex: 0 0 auto;
   border-radius: 50%;
   background: #e7eee9;
+  transform: translateX(20px);
 }
 
 .monthly-pie::before {
@@ -2466,6 +2467,36 @@ textarea:focus-visible, a:focus-visible {
   min-width: 44px;
   color: #174b35;
   text-align: right;
+}
+
+.monthly-complaint-trend {
+  min-width: 0;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e6efe9;
+}
+
+.monthly-complaint-trend h3 {
+  margin: 0 0 5px;
+  color: #355e49;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.monthly-complaint-line-chart {
+  position: relative;
+  width: 100%;
+  height: 160px;
+}
+
+.monthly-complaint-message {
+  margin: 0;
+  color: #82978a;
+  font-size: 10px;
+}
+
+.monthly-complaint-message.bad {
+  color: #a43128;
 }
 
 /* Data table */
@@ -2618,6 +2649,11 @@ textarea:focus-visible, a:focus-visible {
 @media (max-width: 900px) {
   .monthly-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .monthly-region-content {
+    display: flex;
+    flex-direction: column;
   }
 }
 
@@ -3699,7 +3735,7 @@ textarea:focus-visible, a:focus-visible {
   .monthly-charts {
     flex: 1 1 auto;
     min-height: 0;
-    grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px;
     margin-bottom: 0;
   }
@@ -3762,6 +3798,10 @@ textarea:focus-visible, a:focus-visible {
     font-size: 8px;
   }
 
+  .monthly-complaint-line-chart {
+    height: 125px;
+  }
+
   .monthly-region-legend p b,
   .monthly-region-legend p span,
   .monthly-region-legend > div > strong {
@@ -3783,11 +3823,11 @@ textarea:focus-visible, a:focus-visible {
   .monthly-so-form input { height: 21px; }
   .monthly-card { padding: 6px; }
   .monthly-region-content { gap: 4px; }
-  .monthly-pie { width: min(100%, 210px); }
+  .monthly-pie { width: min(100%, 175px); }
   .monthly-region-legend { gap: 5px; }
   .monthly-region-legend p b,
   .monthly-region-legend p span,
-  .monthly-region-legend > div > strong { font-size: 10px; }
+  .monthly-region-legend > div > strong { font-size: 11px; }
 }
 
 @media (min-width: 761px) and (min-height: 560px) {

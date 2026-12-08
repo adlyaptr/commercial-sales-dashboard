@@ -1,8 +1,19 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useOutletContext } from "react-router-dom";
+import { Line } from "react-chartjs-2";
+import {
+  CategoryScale,
+  Chart as ChartJS,
+  LinearScale,
+  LineElement,
+  PointElement,
+  Tooltip
+} from "chart.js";
 import { api } from "../api";
 import SectionIcon from "../components/SectionIcon";
+
+ChartJS.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip);
 
 const months = [
   "Januari", "Februari", "Maret", "April",
@@ -47,6 +58,31 @@ const fmtPercent = (value) =>
   `${Number(value || 0).toLocaleString("id-ID", {
     maximumFractionDigits: 2
   })}%`;
+
+const complaintChartOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  interaction: { intersect: false, mode: "index" },
+  plugins: {
+    legend: { display: false },
+    tooltip: {
+      callbacks: {
+        label: (context) => `Jumlah Complain: ${fmt(context.raw)}`
+      }
+    }
+  },
+  scales: {
+    x: {
+      grid: { display: false },
+      ticks: { maxRotation: 0, font: { size: 9 } }
+    },
+    y: {
+      beginAtZero: true,
+      ticks: { precision: 0, font: { size: 9 } },
+      grid: { color: "#edf2ee" }
+    }
+  }
+};
 
 const sum = (values) =>
   values.reduce((total, value) => total + (Number(value) || 0), 0);
@@ -106,7 +142,7 @@ function buildCustomerRows(items = [], periods = []) {
 }
 
 export default function MonthlyPage() {
-  const { rangeStartDate, rangeEndDate, canEdit } = useOutletContext();
+  const { rangeStartDate, rangeEndDate, homeRefreshKey, canEdit } = useOutletContext();
   const [region, setRegion] = useState("Semua Wilayah");
   const [operator, setOperator] = useState("Semua MS");
 
@@ -118,6 +154,9 @@ export default function MonthlyPage() {
   });
 
   const [records, setRecords] = useState([]);
+  const [complaints, setComplaints] = useState([]);
+  const [complaintsLoading, setComplaintsLoading] = useState(true);
+  const [complaintsError, setComplaintsError] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [monthlySOTargets, setMonthlySOTargets] = useState({});
@@ -179,6 +218,37 @@ export default function MonthlyPage() {
       cancelled = true;
     };
   }, [filter.startDate, filter.endDate, periodKeys]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadComplaints() {
+      setComplaintsLoading(true);
+      setComplaintsError("");
+
+      try {
+        const result = await api("/api/complaints");
+        if (!Array.isArray(result)) {
+          throw new Error("Format data complain tidak valid.");
+        }
+        if (!cancelled) setComplaints(result);
+      } catch (requestError) {
+        if (cancelled) return;
+        setComplaints([]);
+        setComplaintsError(
+          requestError.message || "Data complain gagal dimuat."
+        );
+      } finally {
+        if (!cancelled) setComplaintsLoading(false);
+      }
+    }
+
+    loadComplaints();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filter.startDate, filter.endDate, homeRefreshKey]);
 
   const monthIndex = Math.max(0, periodKeys.length - 1);
   const selectedMonthKey = periodKeys.length === 1 ? periodKeys[0] : "";
@@ -323,6 +393,37 @@ export default function MonthlyPage() {
   const grandRegionTotal = sum(
     regionTotals.map((item) => item.value)
   );
+
+  const complaintChartData = useMemo(() => {
+    const monthlyCounts = new Map(periodKeys.map((period) => [period, 0]));
+
+    complaints.forEach((item) => {
+      const date = String(item.date || "");
+      if (date < filter.startDate || date > filter.endDate) return;
+
+      const period = date.slice(0, 7);
+      if (monthlyCounts.has(period)) {
+        monthlyCounts.set(period, monthlyCounts.get(period) + 1);
+      }
+    });
+
+    return {
+      labels: periodKeys.map((period) => {
+        const [year, month] = period.split("-").map(Number);
+        return `${months[month - 1].slice(0, 3)} ${year}`;
+      }),
+      datasets: [{
+        label: "Jumlah Complain",
+        data: periodKeys.map((period) => monthlyCounts.get(period) || 0),
+        borderColor: "#0e7490",
+        backgroundColor: "#0e7490",
+        borderWidth: 2,
+        pointRadius: 3,
+        pointHoverRadius: 5,
+        tension: 0.3
+      }]
+    };
+  }, [complaints, filter.startDate, filter.endDate, periodKeys]);
 
   const maxChartValue = Math.max(
     1,
@@ -594,6 +695,25 @@ export default function MonthlyPage() {
                 ))}
               </div>
             </div>
+
+            <section className="monthly-complaint-trend" aria-label="Jumlah complain per bulan">
+              <h3>Jumlah Complain per Bulan</h3>
+              {complaintsLoading ? (
+                <p className="monthly-complaint-message">Memuat data complain...</p>
+              ) : complaintsError ? (
+                <p className="monthly-complaint-message bad" role="alert">
+                  {complaintsError}
+                </p>
+              ) : periodKeys.length ? (
+                <div className="monthly-complaint-line-chart">
+                  <Line data={complaintChartData} options={complaintChartOptions} />
+                </div>
+              ) : (
+                <p className="monthly-complaint-message">
+                  Pilih rentang tanggal untuk melihat complain bulanan.
+                </p>
+              )}
+            </section>
           </article>
         </section>
 
