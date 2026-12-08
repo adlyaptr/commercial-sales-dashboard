@@ -28,6 +28,8 @@ export default function DailyPage() {
         selectedDate,
         rangeStartDate,
         rangeEndDate,
+        setRangeStartDate,
+        setRangeEndDate,
         refreshDashboard,
         refreshForecast,
         forecastRefreshKey,
@@ -632,6 +634,12 @@ export default function DailyPage() {
 
     const formatDateRange = (startDate, endDate) =>
         `${startDate?.split('-').reverse().join('/') ?? ''} - ${endDate?.split('-').reverse().join('/') ?? ''}`;
+    const singleDateForFob = selectedDate || dashboard?.report_date || rangeEndDate || rangeStartDate;
+    function showSelectedDateForFob() {
+        if (!singleDateForFob) return;
+        setRangeStartDate(singleDateForFob);
+        setRangeEndDate(singleDateForFob);
+    }
     const displayedDashboard = isDateRange ? periodDashboard : dashboard;
     const unmappedSalesOrderCustomers = displayedDashboard?.sales_order_unmapped ?? [];
     const exportMonth = (selectedDate || dashboard?.report_date || '').slice(0, 7);
@@ -767,6 +775,15 @@ export default function DailyPage() {
                     {exportLoading ? 'Menyiapkan Excel...' : 'Export Excel Bulanan'}
                 </button>
             </section>
+            {canEdit && isDateRange && singleDateForFob && (
+                <div className="notice" role="status">
+                    Edit/hapus FOB tersedia untuk satu tanggal. Pilih tanggal {singleDateForFob.split('-').reverse().join('/')}:
+                    {' '}
+                    <button className="primary" type="button" onClick={showSelectedDateForFob}>
+                        Tampilkan tanggal tunggal
+                    </button>
+                </div>
+            )}
             <OperatorTables
                 data={displayedDashboard?.operators ?? {}}
                 dailySummary={displayedDashboard}
