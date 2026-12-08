@@ -1253,7 +1253,7 @@ def apply_forecast_fob_overrides(rows, overrides, actual_imported_dates=()):
             result.append(row)
             continue
 
-        if row.get("actual_is_forecast") and report_date not in actual_imported_dates:
+        if row.get("actual_is_forecast"):
             row = {
                 **row,
                 "so": float(override["so"] or 0),

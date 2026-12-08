@@ -139,6 +139,40 @@ class ForecastFobOverrideTests(unittest.TestCase):
         self.assertTrue(result[0]["actual_is_forecast_override"])
         self.assertEqual(row["so"], 100)
 
+    def test_local_values_override_forecast_on_imported_date_but_not_confirmed_actual(self):
+        forecast_row = {
+            "report_date": "2026-12-01",
+            "customer_key": "customer-fob",
+            "is_fob_customer": True,
+            "actual_is_forecast": True,
+            "so": 1000,
+            "actual": 0,
+            "diff": -1000,
+        }
+        confirmed_row = {
+            **forecast_row,
+            "actual_is_forecast": False,
+            "actual": 450,
+            "diff": -550,
+        }
+        override = {
+            "report_date": "2026-12-01",
+            "customer_key": "customer-fob",
+            "is_hidden": False,
+            "so": 800,
+            "actual": 300,
+        }
+
+        result = main.apply_forecast_fob_overrides(
+            [forecast_row, confirmed_row],
+            [override],
+            actual_imported_dates={"2026-12-01"},
+        )
+
+        self.assertEqual((result[0]["so"], result[0]["actual"], result[0]["diff"]), (800, 300, -500))
+        self.assertTrue(result[0]["actual_is_forecast_override"])
+        self.assertEqual(result[1], confirmed_row)
+
     def test_rejects_negative_local_values(self):
         with self.assertRaises(main.HTTPException) as invalid:
             asyncio.run(main.save_forecast_fob_override(FakeRequest({
