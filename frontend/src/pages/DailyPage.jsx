@@ -538,7 +538,12 @@ export default function DailyPage() {
     }
 
     async function deleteManualFob(row) {
-        if (!row.manual_fob_id || !window.confirm(`Hapus data FOB "${row.customer}" pada tanggal ${dashboard?.report_date}?`)) {
+        if (!row.manual_fob_id) {
+            setNotice({ bad: true, text: `ID data FOB "${row.customer}" tidak ditemukan. Muat ulang halaman sebelum mencoba lagi.` });
+            return;
+        }
+        const reportDate = dashboard?.report_date ?? selectedDate;
+        if (!window.confirm(`Hapus data FOB "${row.customer}" pada tanggal ${reportDate}?`)) {
             return;
         }
 
@@ -547,7 +552,7 @@ export default function DailyPage() {
         try {
             await api(`/api/manual-fob-sales/${row.manual_fob_id}`, { method: 'DELETE' });
             setNotice({ bad: false, text: `Data FOB "${row.customer}" berhasil dihapus.` });
-            await refreshDashboard(dashboard?.report_date);
+            await refreshDashboard();
         } catch (error) {
             setNotice({ bad: true, text: error.message });
         } finally {
