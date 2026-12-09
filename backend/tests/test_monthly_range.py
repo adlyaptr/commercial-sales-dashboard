@@ -26,6 +26,7 @@ class MemoryMonthlyRange:
         actual_imported_dates=None,
         expected_range=("2025-12-15", "2026-02-10"),
         customer_rows=None,
+        forecast_fob_overrides=None,
     ):
         self.expected_range = expected_range
         self.sales_rows = [
@@ -57,6 +58,7 @@ class MemoryMonthlyRange:
             "customer_name": "Customer Contoh",
             "operator": "SETU",
         }]
+        self.forecast_fob_overrides = forecast_fob_overrides or []
         if actual_imported_dates is None:
             actual_imported_dates = ("2025-12-15", "2026-01-03")
         self.actual_imported_dates = set(actual_imported_dates)
@@ -89,6 +91,10 @@ class MemoryMonthlyRange:
             "SELECT customer_key, customer_name, operator, off_from_date, is_fob_customer FROM customers"
         ):
             return SimpleNamespace(fetchall=lambda: self.customer_rows)
+        if statement.startswith(
+            "SELECT report_date,customer_key,so,actual,is_hidden FROM forecast_fob_overrides"
+        ):
+            return SimpleNamespace(fetchall=lambda: self.forecast_fob_overrides)
         raise AssertionError(f"Unexpected SQL in monthly range test: {statement}")
 
 
@@ -298,6 +304,51 @@ class MonthlyRangeTests(unittest.TestCase):
             (350, 350),
         )
         self.assertTrue(by_month["2026-01"]["actual_is_forecast"])
+
+    def test_monthly_range_includes_edited_actuals_for_imported_fob_dates(self):
+        report_dates = [f"2026-12-{day:02d}" for day in range(1, 8)]
+        customer = {
+            "customer_key": "fob-kanaka",
+            "customer_name": "KANAKA",
+            "operator": "BLORA",
+            "is_fob_customer": True,
+        }
+        database = MemoryMonthlyRange(
+            sales_rows=[],
+            actual_imported_dates=report_dates,
+            expected_range=("2026-12-01", "2026-12-31"),
+            customer_rows=[customer],
+            forecast_fob_overrides=[
+                {
+                    "report_date": report_date,
+                    "customer_key": "fob-kanaka",
+                    "so": 100,
+                    "actual": 10,
+                    "is_hidden": False,
+                }
+                for report_date in report_dates
+            ],
+        )
+        sales_orders = {
+            report_date: [{"customer": "KANAKA", "so": 100}]
+            for report_date in [*report_dates, "2026-12-08"]
+        }
+
+        with (
+            patch.object(main, "db", return_value=database),
+            patch.object(main, "get_sales_order_data", return_value=sales_orders),
+        ):
+            result = main.monthly_range_summary(
+                FakeRequest(),
+                "2026-12-01",
+                "2026-12-31",
+            )
+
+        fob_december = next(
+            item for item in result["items"]
+            if item["customer_key"] == "fob-kanaka" and item["period"] == "2026-12"
+        )
+        self.assertEqual(fob_december["actual"], 170)
 
     def test_rejects_reversed_date_range(self):
         with self.assertRaises(main.HTTPException) as raised:

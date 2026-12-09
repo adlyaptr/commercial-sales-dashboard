@@ -323,15 +323,21 @@ class MemoryHomeSummary:
 
 
 class MemoryHomeSummaryRange:
-    def __init__(self, sales_rows=None, actual_imported_dates=None):
-        self.sales_rows = sales_rows or [
+    def __init__(
+        self,
+        sales_rows=None,
+        actual_imported_dates=None,
+        forecast_fob_overrides=None,
+    ):
+        self.sales_rows = [
             {"report_date": date(2026, 8, 5), "customer_name": "Customer Contoh", "operator": "SETU", "customer_key": "setu-a", "so": 100, "actual": 80, "source_file": "daily.xlsx"},
             {"report_date": date(2026, 10, 5), "customer_name": "Customer Contoh", "operator": "SETU", "customer_key": "setu-a", "so": 200, "actual": 180, "source_file": "daily.xlsx"},
             {"report_date": date(2026, 10, 6), "customer_name": "Customer Belum Dipetakan", "operator": "KHT", "customer_key": "kht-a", "so": 50, "actual": 40, "source_file": "daily.xlsx"},
             {"report_date": date(2026, 10, 7), "customer_name": "KTN", "operator": "KHT", "customer_key": "ktn", "so": 0, "actual": 10, "source_file": "daily.xlsx"},
             {"report_date": date(2026, 10, 8), "customer_name": "Blora Customer", "operator": "BLORA", "customer_key": "blora-a", "so": 0, "actual": 20, "source_file": "daily.xlsx"},
             {"report_date": date(2026, 10, 9), "customer_name": "Wunut Customer", "operator": "WUNUT", "customer_key": "wunut-a", "so": 0, "actual": 30, "source_file": "daily.xlsx"},
-        ]
+        ] if sales_rows is None else sales_rows
+        self.forecast_fob_overrides = forecast_fob_overrides or []
         if actual_imported_dates is None:
             actual_imported_dates = (
                 "2026-08-05",
@@ -386,6 +392,10 @@ class MemoryHomeSummaryRange:
                 {"month_start": date(2026, 9, 1), "so": 600},
                 {"month_start": date(2026, 10, 1), "so": 700},
             ])
+        if statement.startswith(
+            "SELECT report_date,customer_key,so,actual,is_hidden FROM forecast_fob_overrides"
+        ):
+            return SimpleNamespace(fetchall=lambda: self.forecast_fob_overrides)
         raise AssertionError(f"Unexpected SQL in test: {statement}")
 
 
@@ -1079,6 +1089,44 @@ class HomeSummaryTests(unittest.TestCase):
         self.assertEqual([day["actual"] for day in result["days"]], [100.0, 300.0, 400.0])
         self.assertEqual(result["days"][0]["so"], 200.0)
         self.assertEqual(result["month_summary"]["actual"], 800.0)
+
+    def test_home_summary_range_includes_edited_actuals_for_imported_fob_dates(self):
+        database = MemoryHomeSummaryRange(
+            sales_rows=[],
+            actual_imported_dates=("2026-12-01",),
+            forecast_fob_overrides=[{
+                "report_date": "2026-12-01",
+                "customer_key": "manualfob-blora-test",
+                "so": 100,
+                "actual": 50,
+                "is_hidden": False,
+            }],
+        )
+        sales_orders = {
+            "2026-12-01": [{"customer": "KANAKA", "so": 100}],
+            "2026-12-02": [{"customer": "KANAKA", "so": 200}],
+        }
+
+        with (
+            patch.object(main, "db", return_value=database),
+            patch.object(main, "get_sales_order_data", return_value=sales_orders),
+        ):
+            result = main.home_summary_range(
+                FakeRequest(),
+                start_date="2026-12-01",
+                end_date="2026-12-02",
+            )
+
+        self.assertEqual(result["summary_report"]["actual"], 250)
+        self.assertEqual(
+            result["month_summary"]["operators"]["BLORA"]["actual"],
+            250,
+        )
+        regional_volumes = {
+            row["region"]: row["actual_sm3"]
+            for row in result["regional_volumes"]
+        }
+        self.assertEqual(regional_volumes["JAWA TENGAH"], 250)
 
     def test_home_summary_builds_daily_weekly_monthly_and_yearly_totals(self):
         with (

@@ -5269,6 +5269,11 @@ def home_summary_range(request: Request, start_date: str, end_date: str):
         customer_rows = con.execute(
             "SELECT customer_key,customer_name,operator,off_from_date,is_fob_customer FROM customers"
         ).fetchall()
+        forecast_fob_overrides = con.execute(
+            "SELECT report_date,customer_key,so,actual,is_hidden "
+            "FROM forecast_fob_overrides WHERE report_date BETWEEN %s AND %s",
+            (start.isoformat(), end.isoformat()),
+        ).fetchall()
         target_rows = con.execute(
             "SELECT month_start,so FROM monthly_so_targets WHERE month_start BETWEEN %s AND %s",
             (first_month.isoformat(), last_month.isoformat()),
@@ -5285,6 +5290,11 @@ def home_summary_range(request: Request, start_date: str, end_date: str):
         preserve_imported_so=True,
         forecast_only_unimported_dates=True,
         summary_override_months=NOVEMBER_SUMMARY_OVERRIDE_MONTHS,
+    )
+    rows = apply_forecast_fob_overrides(
+        rows,
+        forecast_fob_overrides,
+        actual_imported_dates,
     )
 
     monthly_targets = {
@@ -6495,6 +6505,11 @@ def monthly_range_summary(request: Request, start_date: str, end_date: str):
         customer_rows = con.execute(
             "SELECT customer_key, customer_name, operator, off_from_date, is_fob_customer FROM customers"
         ).fetchall()
+        forecast_fob_overrides = con.execute(
+            "SELECT report_date,customer_key,so,actual,is_hidden "
+            "FROM forecast_fob_overrides WHERE report_date BETWEEN %s AND %s",
+            (start.isoformat(), end.isoformat()),
+        ).fetchall()
 
     actual_imported_dates = _confirmed_actual_import_dates(actual_import_rows)
     rows, sales_order_unmapped = overlay_sales_order_forecast(
@@ -6507,6 +6522,11 @@ def monthly_range_summary(request: Request, start_date: str, end_date: str):
         preserve_imported_so=True,
         forecast_only_unimported_dates=True,
         summary_override_months=NOVEMBER_SUMMARY_OVERRIDE_MONTHS,
+    )
+    rows = apply_forecast_fob_overrides(
+        rows,
+        forecast_fob_overrides,
+        actual_imported_dates,
     )
     grouped_rows = {}
     for row in rows:
