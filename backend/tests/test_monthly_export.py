@@ -29,6 +29,11 @@ class MemoryMonthlyExport:
                     "report_date": date(2026, 10, 5),
                     "customer_name": "Customer FOB",
                     "operator": "SETU",
+                    "off_from_date": None,
+                    "is_fob_customer": True,
+                    "customer_key": "fob-customer",
+                    "source_file": "test",
+                    "manual_fob": False,
                     "so": 100,
                     "actual": 120,
                 },
@@ -36,6 +41,11 @@ class MemoryMonthlyExport:
                     "report_date": date(2026, 10, 6),
                     "customer_name": "Customer KHT",
                     "operator": "KHT",
+                    "off_from_date": None,
+                    "is_fob_customer": False,
+                    "customer_key": "kht-customer",
+                    "source_file": "test",
+                    "manual_fob": False,
                     "so": 200,
                     "actual": 180,
                 },
@@ -43,18 +53,88 @@ class MemoryMonthlyExport:
                     "report_date": date(2026, 10, 6),
                     "customer_name": "Customer OFF",
                     "operator": "OFF",
+                    "off_from_date": date(2026, 10, 6),
+                    "is_fob_customer": False,
+                    "customer_key": "off-customer",
+                    "source_file": "test",
+                    "manual_fob": False,
                     "so": 50,
                     "actual": 40,
                 },
             ])
+        if "FROM daily_actual_imports" in statement:
+            return SimpleNamespace(fetchall=lambda: [])
+        if statement.startswith("SELECT customer_key,customer_name,operator,off_from_date,is_fob_customer"):
+            return SimpleNamespace(fetchall=lambda: [
+                {
+                    "customer_key": "fob-customer",
+                    "customer_name": "Customer FOB",
+                    "operator": "SETU",
+                    "off_from_date": None,
+                    "is_fob_customer": True,
+                },
+                {
+                    "customer_key": "kht-customer",
+                    "customer_name": "Customer KHT",
+                    "operator": "KHT",
+                    "off_from_date": None,
+                    "is_fob_customer": False,
+                },
+                {
+                    "customer_key": "off-customer",
+                    "customer_name": "Customer OFF",
+                    "operator": "OFF",
+                    "off_from_date": date(2026, 10, 6),
+                    "is_fob_customer": False,
+                },
+            ])
+        if statement.startswith("SELECT report_date,customer_key,so,actual,is_hidden"):
+            return SimpleNamespace(fetchall=lambda: [])
         if statement.startswith("SELECT so FROM monthly_so_targets"):
             return SimpleNamespace(fetchone=lambda: {"so": 1000})
         raise AssertionError(f"Unexpected SQL in export test: {statement}")
 
 
 class MonthlyExportTests(unittest.TestCase):
+    def test_export_includes_sales_order_forecast_missing_from_sales_table(self):
+        forecast = {
+            "2026-10-07": [
+                {"customer": "Customer FOB", "so": 300},
+            ],
+        }
+        with (
+            patch.object(main, "db", return_value=MemoryMonthlyExport()),
+            patch.object(main, "get_sales_order_data", return_value=forecast),
+        ):
+            response = main.export_monthly_report(
+                SimpleNamespace(session={"username": main.APP_USERNAME}),
+                year=2026,
+                month=10,
+            )
+
+        async def read_body():
+            return b"".join([chunk async for chunk in response.body_iterator])
+
+        workbook_bytes = asyncio.run(read_body())
+        workbook = load_workbook(BytesIO(workbook_bytes), data_only=True)
+        setu = workbook["SETU"]
+        customer_column = next(
+            column
+            for column in range(1, setu.max_column + 1)
+            if setu.cell(12, column).value == "Customer FOB"
+        )
+        forecast_row = next(
+            row for row in range(13, setu.max_row + 1)
+            if setu.cell(row, customer_column).value == 300
+        )
+        self.assertEqual(setu.cell(forecast_row, customer_column).value, 300)
+        self.assertEqual(setu.cell(forecast_row, customer_column + 1).value, 300)
+
     def test_export_creates_requested_sheets_and_month_totals(self):
-        with patch.object(main, "db", return_value=MemoryMonthlyExport()):
+        with (
+            patch.object(main, "db", return_value=MemoryMonthlyExport()),
+            patch.object(main, "get_sales_order_data", return_value={}),
+        ):
             response = main.export_monthly_report(
                 SimpleNamespace(session={"username": main.APP_USERNAME}),
                 year=2026,

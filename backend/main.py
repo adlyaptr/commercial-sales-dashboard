@@ -6939,7 +6939,8 @@ def export_monthly_report(request: Request, year: int, month: int):
         sales_rows = con.execute(
             """
             SELECT s.report_date, c.customer_name, c.operator, c.off_from_date,
-                   s.so, s.actual
+                   c.is_fob_customer, s.customer_key, s.so, s.actual, s.source_file,
+                   c.customer_key LIKE 'manualfob-%%' AS manual_fob
             FROM sales s
             JOIN customers c ON c.customer_key=s.customer_key
             WHERE s.report_date BETWEEN %s AND %s
@@ -6947,10 +6948,40 @@ def export_monthly_report(request: Request, year: int, month: int):
             """,
             (month_start.isoformat(), month_end.isoformat()),
         ).fetchall()
+        actual_import_rows = con.execute(
+            "SELECT report_date, imported_at FROM daily_actual_imports "
+            "WHERE report_date BETWEEN %s AND %s",
+            (month_start.isoformat(), month_end.isoformat()),
+        ).fetchall()
+        customer_rows = con.execute(
+            "SELECT customer_key,customer_name,operator,off_from_date,is_fob_customer FROM customers"
+        ).fetchall()
+        forecast_fob_overrides = con.execute(
+            "SELECT report_date,customer_key,so,actual,is_hidden "
+            "FROM forecast_fob_overrides WHERE report_date BETWEEN %s AND %s",
+            (month_start.isoformat(), month_end.isoformat()),
+        ).fetchall()
         target_row = con.execute(
             "SELECT so FROM monthly_so_targets WHERE month_start=%s",
             (month_start.isoformat(),),
         ).fetchone()
+
+    actual_imported_dates = _confirmed_actual_import_dates(actual_import_rows)
+    export_rows, _ = overlay_sales_order_forecast(
+        sales_rows,
+        customer_rows,
+        get_sales_order_data(),
+        month_start,
+        month_end,
+        actual_imported_dates=actual_imported_dates,
+        preserve_imported_so=True,
+        summary_override_months=NOVEMBER_SUMMARY_OVERRIDE_MONTHS,
+    )
+    export_rows = apply_forecast_fob_overrides(
+        export_rows,
+        forecast_fob_overrides,
+        actual_imported_dates,
+    )
 
     workbook = build_monthly_template_export(
         year,
@@ -6958,9 +6989,9 @@ def export_monthly_report(request: Request, year: int, month: int):
         [
             dict(
                 row,
-                operator=effective_customer_operator(row, row["report_date"]),
+                operator=row["operator"],
             )
-            for row in sales_rows
+            for row in export_rows
         ],
         float(target_row["so"]) if target_row is not None else None,
     )
