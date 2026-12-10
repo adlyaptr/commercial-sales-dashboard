@@ -146,7 +146,7 @@
   table-layout: fixed;
   text-align: left;
   white-space: normal;
-  font-size: 8px;
+  font-size: 10px;
 }
 .cooperation-table th,
 .cooperation-table td {
@@ -157,7 +157,7 @@
   border: 1px solid #b5cbbd;
   background: #e5f0e8;
   color: #294d3a;
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: .2px;
   max-width: none;
