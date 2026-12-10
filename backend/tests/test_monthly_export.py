@@ -113,6 +113,7 @@ class MonthlyExportTests(unittest.TestCase):
                 {
                     "report_date": date(2026, 10, 5),
                     "customer_name": "KSN",
+                    "customer_key": "ksn",
                     "operator": "SETU",
                     "is_fob_customer": False,
                     "so": 321,
@@ -120,7 +121,17 @@ class MonthlyExportTests(unittest.TestCase):
                 },
                 {
                     "report_date": date(2026, 10, 5),
-                    "customer_name": "KANAKA",
+                    "customer_name": "KF",
+                    "customer_key": "kf",
+                    "operator": "SETU",
+                    "is_fob_customer": False,
+                    "so": 55,
+                    "actual": 60,
+                },
+                {
+                    "report_date": date(2026, 10, 5),
+                    "customer_name": "KANAKA (Blora)",
+                    "customer_key": "manualfob-blora-kanaka",
                     "operator": "BLORA",
                     "is_fob_customer": True,
                     "so": 123,
@@ -143,6 +154,13 @@ class MonthlyExportTests(unittest.TestCase):
         )
         self.assertEqual(setu.cell(ksni_row, ksni_column).value, 321)
         self.assertEqual(setu.cell(ksni_row, ksni_column + 1).value, 340)
+        kimia_farma_column = next(
+            column for column in range(1, setu.max_column + 1)
+            if "KIMIA FARMA" in str(setu.cell(12, column).value or "").upper()
+        )
+        self.assertEqual(setu.cell(ksni_row, kimia_farma_column).value, 55)
+        self.assertEqual(setu.cell(ksni_row, kimia_farma_column + 1).value, 60)
+        self.assertEqual(setu.max_column, 117)
 
         blora = workbook["BLORA"]
         kanaka_column = next(
@@ -156,6 +174,8 @@ class MonthlyExportTests(unittest.TestCase):
         )
         self.assertEqual(blora.cell(kanaka_row, kanaka_column).value, 123)
         self.assertEqual(blora.cell(kanaka_row, kanaka_column + 1).value, 145)
+        self.assertTrue(blora.cell(kanaka_row, kanaka_column).fill.fgColor.rgb.endswith("FFF2CC"))
+        self.assertEqual(blora.max_column, 119)
 
     def test_export_includes_sales_order_forecast_missing_from_sales_table(self):
         forecast = {

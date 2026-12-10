@@ -8,6 +8,7 @@ import re
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.cell.cell import MergedCell
+from openpyxl.styles import PatternFill
 
 
 TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "monthly_sales_template.xlsx"
@@ -18,13 +19,14 @@ MONTH_NAMES = (
 )
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 TOTAL_HEADER_MARKERS = ("TOTAL", "DATA ")
+FOB_FILL = PatternFill(fill_type="solid", fgColor="FFF2CC")
 
 
 def _normalize(value):
     return re.sub(r"[^a-z0-9]", "", str(value or "").casefold())
 
 
-def _customer_header(sheet, header_row, customer, is_fob=False):
+def _customer_header(sheet, header_row, customer, customer_id=None, is_fob=False):
     customer_key = _normalize(customer)
     if not customer_key:
         return None
@@ -44,19 +46,29 @@ def _customer_header(sheet, header_row, customer, is_fob=False):
         header_key = _normalize(label_text)
         candidates.append((header_key, column))
 
+    if _normalize(customer_id) == "kf" or customer_key == "kf":
+        for header_key, column in candidates:
+            if header_key.startswith("kimiafarmaksoineko"):
+                return column
+
     for header_key, column in candidates:
         if customer_key == header_key:
             return column
 
-    customer_alias = re.sub(r"^(cv|pt|persero)", "", customer_key)
+    customer_without_suffix = re.sub(r"\s*\([^)]*\)\s*$", "", str(customer)).strip()
+    customer_alias = re.sub(r"^(cv|pt|persero)", "", _normalize(customer_without_suffix))
     for header_key, column in candidates:
         if customer_alias == header_key:
             return column
+        if header_key.startswith("fob") and is_fob:
+            fob_customer_key = header_key.removeprefix("fob")
+            if (
+                customer_alias == fob_customer_key
+                or customer_alias.startswith(fob_customer_key)
+                or fob_customer_key.startswith(customer_alias)
+            ):
+                return column
         if header_key.startswith("fob") and customer_key.startswith(header_key):
-            return column
-        if header_key.startswith("fob") and header_key.removeprefix("fob") == customer_alias:
-            return column
-        if header_key.startswith("fob") and header_key.removeprefix("fob").startswith(customer_alias):
             return column
         if customer_alias.startswith(header_key) and len(header_key) >= 5:
             return column
@@ -127,6 +139,7 @@ def _prepare_operator_sheet(sheet, operator, year, month, sales_by_day):
 
     customer_columns = {}
     unmapped_rows = {}
+    fob_columns = set()
     for report_day, rows in sales_by_day.items():
         for row in rows:
             if row["operator"] != operator:
@@ -135,6 +148,7 @@ def _prepare_operator_sheet(sheet, operator, year, month, sales_by_day):
                 sheet,
                 header_row,
                 row["customer"],
+                row.get("customer_key"),
                 bool(row.get("is_fob")),
             )
             if column is None:
@@ -142,6 +156,8 @@ def _prepare_operator_sheet(sheet, operator, year, month, sales_by_day):
                 if key not in unmapped_rows:
                     unmapped_rows[key] = (row["customer"], last_column + 1 + len(unmapped_rows) * 3)
                 column = unmapped_rows[key][1]
+            if row.get("is_fob") or "fob" in _normalize(sheet.cell(header_row, column).value):
+                fob_columns.add(column)
             totals = customer_columns.setdefault(
                 (report_day, column),
                 {"so": 0.0, "actual": 0.0},
@@ -301,6 +317,12 @@ def _prepare_operator_sheet(sheet, operator, year, month, sales_by_day):
     for row in range(grand_total_row + 1, sheet.max_row + 1):
         for column in range(1, sheet.max_column + 1):
             _clear_cell(sheet, row, column)
+    for column in fob_columns:
+        for row in range(header_row, grand_total_row + 1):
+            for offset in range(3):
+                cell = sheet.cell(row, column + offset)
+                if not isinstance(cell, MergedCell):
+                    cell.fill = copy(FOB_FILL)
 
 
 def _write_summary(sheet, month, sales_by_day, monthly_target):
@@ -530,6 +552,7 @@ def build_monthly_template_export(year, month, sales_rows, monthly_target):
             customer_name = "KSNI-M"
         sale = {
             "customer": customer_name,
+            "customer_key": str(source_row.get("customer_key") or ""),
             "operator": str(source_row["operator"]).upper(),
             "so": float(source_row["so"] or 0),
             "actual": float(source_row["actual"] or 0),
