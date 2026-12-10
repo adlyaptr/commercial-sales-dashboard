@@ -156,6 +156,7 @@ class MonthlyExportTests(unittest.TestCase):
                 "Weekly Summary",
                 "SETU",
                 "KHT",
+                "OFF",
                 "BLORA",
                 "WUNUT",
             ],
@@ -195,6 +196,19 @@ class MonthlyExportTests(unittest.TestCase):
         self.assertEqual(workbook["KHT"]["G12"].value, "IP")
         self.assertEqual(workbook["BLORA"]["G12"].value, "PA")
         self.assertEqual(workbook["WUNUT"]["G7"].value, "DJARUM")
+        off = workbook["OFF"]
+        off_customer_column = next(
+            column
+            for column in range(1, off.max_column + 1)
+            if off.cell(12, column).value == "Customer OFF"
+        )
+        off_row = next(
+            row for row in range(14, off.max_row + 1)
+            if isinstance(off.cell(row, 2).value, date)
+            and off.cell(row, 2).value.date() == date(2026, 10, 6)
+        )
+        self.assertEqual(off.cell(off_row, off_customer_column).value, 50)
+        self.assertEqual(off.cell(off_row, off_customer_column + 1).value, 40)
         self.assertIn("attachment;", response.headers["content-disposition"])
         self.assertIn(".xlsx", response.headers["content-disposition"])
 

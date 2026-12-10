@@ -6982,6 +6982,34 @@ def export_monthly_report(request: Request, year: int, month: int):
         forecast_fob_overrides,
         actual_imported_dates,
     )
+    export_keys = {
+        (
+            row["report_date"].isoformat()
+            if isinstance(row["report_date"], date)
+            else str(row["report_date"])[:10],
+            str(row["customer_key"]),
+        )
+        for row in export_rows
+    }
+    for day_offset in range((month_end - month_start).days + 1):
+        report_day = month_start + timedelta(days=day_offset)
+        for customer in customer_rows:
+            if effective_customer_operator(customer, report_day) != "OFF":
+                continue
+            key = (report_day.isoformat(), str(customer["customer_key"]))
+            if key in export_keys:
+                continue
+            export_rows.append({
+                "report_date": report_day,
+                "customer_name": customer["customer_name"],
+                "customer_key": customer["customer_key"],
+                "operator": "OFF",
+                "is_fob_customer": bool(customer.get("is_fob_customer")),
+                "manual_fob": False,
+                "so": 0.0,
+                "actual": 0.0,
+            })
+            export_keys.add(key)
 
     workbook = build_monthly_template_export(
         year,
