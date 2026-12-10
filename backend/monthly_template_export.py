@@ -24,7 +24,7 @@ def _normalize(value):
     return re.sub(r"[^a-z0-9]", "", str(value or "").casefold())
 
 
-def _customer_header(sheet, header_row, customer):
+def _customer_header(sheet, header_row, customer, is_fob=False):
     customer_key = _normalize(customer)
     if not customer_key:
         return None
@@ -53,6 +53,12 @@ def _customer_header(sheet, header_row, customer):
         if customer_alias == header_key:
             return column
         if header_key.startswith("fob") and customer_key.startswith(header_key):
+            return column
+        if header_key.startswith("fob") and header_key.removeprefix("fob") == customer_alias:
+            return column
+        if header_key.startswith("fob") and header_key.removeprefix("fob").startswith(customer_alias):
+            return column
+        if customer_alias.startswith(header_key) and len(header_key) >= 5:
             return column
         if customer_key.startswith(header_key) and len(header_key) >= 5:
             return column
@@ -132,7 +138,12 @@ def _prepare_operator_sheet(sheet, operator, year, month, sales_by_day):
         for row in rows:
             if row["operator"] != operator:
                 continue
-            column = _customer_header(sheet, header_row, row["customer"])
+            column = _customer_header(
+                sheet,
+                header_row,
+                row["customer"],
+                bool(row.get("is_fob")),
+            )
             if column is None:
                 key = _normalize(row["customer"])
                 if key not in unmapped_rows:
@@ -318,7 +329,10 @@ def _write_summary(sheet, month, sales_by_day, monthly_target):
             )
             operator_total["so"] += row["so"]
             operator_total["actual"] += row["actual"]
-            if "fob" in _normalize(row["customer"]):
+            if (
+                row.get("is_fob")
+                or "fob" in _normalize(row["customer"])
+            ):
                 operator_total["fob_so"] += row["so"]
                 operator_total["fob_actual"] += row["actual"]
 
@@ -528,6 +542,7 @@ def build_monthly_template_export(year, month, sales_rows, monthly_target):
             "operator": str(source_row["operator"]).upper(),
             "so": float(source_row["so"] or 0),
             "actual": float(source_row["actual"] or 0),
+            "is_fob": bool(source_row.get("is_fob_customer")),
         }
         sales_by_day.setdefault(report_day, []).append(sale)
 

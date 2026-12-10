@@ -96,6 +96,58 @@ class MemoryMonthlyExport:
 
 
 class MonthlyExportTests(unittest.TestCase):
+    def test_template_maps_ksni_and_blora_fob_without_extra_columns(self):
+        response = main.build_monthly_template_export(
+            2026,
+            10,
+            [
+                {
+                    "report_date": date(2026, 10, 5),
+                    "customer_name": "KSNI-M",
+                    "operator": "SETU",
+                    "is_fob_customer": False,
+                    "so": 321,
+                    "actual": 340,
+                },
+                {
+                    "report_date": date(2026, 10, 5),
+                    "customer_name": "KANAKA",
+                    "operator": "BLORA",
+                    "is_fob_customer": True,
+                    "so": 123,
+                    "actual": 145,
+                },
+            ],
+            1000,
+        )
+        workbook = load_workbook(response, data_only=True)
+
+        setu = workbook["SETU"]
+        ksni_column = next(
+            column for column in range(1, setu.max_column + 1)
+            if setu.cell(12, column).value == "KSNI-M"
+        )
+        ksni_row = next(
+            row for row in range(14, setu.max_row + 1)
+            if isinstance(setu.cell(row, 2).value, date)
+            and setu.cell(row, 2).value.day == 5
+        )
+        self.assertEqual(setu.cell(ksni_row, ksni_column).value, 321)
+        self.assertEqual(setu.cell(ksni_row, ksni_column + 1).value, 340)
+
+        blora = workbook["BLORA"]
+        kanaka_column = next(
+            column for column in range(1, blora.max_column + 1)
+            if blora.cell(12, column).value == "FOB KANAKA"
+        )
+        kanaka_row = next(
+            row for row in range(14, blora.max_row + 1)
+            if isinstance(blora.cell(row, 2).value, date)
+            and blora.cell(row, 2).value.day == 5
+        )
+        self.assertEqual(blora.cell(kanaka_row, kanaka_column).value, 123)
+        self.assertEqual(blora.cell(kanaka_row, kanaka_column + 1).value, 145)
+
     def test_export_includes_sales_order_forecast_missing_from_sales_table(self):
         forecast = {
             "2026-10-07": [
