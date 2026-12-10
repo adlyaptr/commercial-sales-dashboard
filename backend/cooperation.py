@@ -1,7 +1,8 @@
 import calendar
+import csv
 from datetime import date, datetime
 from decimal import Decimal
-from io import BytesIO
+from io import BytesIO, StringIO
 import re
 from zipfile import BadZipFile
 
@@ -116,6 +117,83 @@ def parse_contract_date(value):
         except ValueError:
             continue
     return None
+
+
+COOPERATION_SHEET_COLUMNS = {
+    "code": "code",
+    "nama customer": "customer",
+    "jenis": "jenis",
+    "ms": "mother_station",
+    "area": "area",
+    "min volume (sm3)": "volume_min_sm3",
+    "max volume (sm3)": "volume_max_sm3",
+    "min volume (mmbtu)": "volume_min_mmbtu",
+    "max volume (mmbtu)": "volume_max_mmbtu",
+    "harga rp/m3": "price_idr_m3",
+    "harga usd/mmbtu": "price_usd_mmbtu",
+    "pjbg": "pjbg",
+    "add/amd i": "add_amd_i",
+    "add/amd ii": "add_amd_ii",
+    "add/amd iii": "add_amd_iii",
+    "add/amd iv": "add_amd_iv",
+    "add/amd v": "add_amd_v",
+    "add/amd vi": "add_amd_vi",
+    "add/amd vii": "add_amd_vii",
+    "masa berlaku": "masa_berlaku",
+}
+
+
+def parse_cooperation_csv(content):
+    try:
+        rows = list(csv.reader(StringIO(content.lstrip("\ufeff"))))
+    except csv.Error as exc:
+        raise ValueError("Data CSV Google Sheets tidak valid.") from exc
+    if not rows:
+        raise ValueError("Google Sheets tidak berisi header.")
+
+    header_indexes = {
+        " ".join(header.split()).casefold(): index
+        for index, header in enumerate(rows[0])
+    }
+    missing_columns = [
+        header for header in COOPERATION_SHEET_COLUMNS
+        if header not in header_indexes
+    ]
+    if missing_columns:
+        raise ValueError(
+            "Kolom Google Sheets tidak lengkap: " + ", ".join(missing_columns)
+        )
+
+    records = []
+    for row_number, row in enumerate(rows[1:], start=2):
+        values = {
+            field: row[header_indexes[header]].strip()
+            if header_indexes[header] < len(row)
+            else ""
+            for header, field in COOPERATION_SHEET_COLUMNS.items()
+        }
+        if not values["code"] and not values["customer"]:
+            continue
+
+        end_contract_date = parse_contract_date(values["masa_berlaku"])
+        if values["masa_berlaku"] and end_contract_date is None:
+            raise ValueError(
+                f"Tanggal Masa Berlaku pada baris {row_number} tidak dikenali: "
+                f"{values['masa_berlaku']}"
+            )
+
+        values["id"] = row_number
+        values["sort_order"] = row_number
+        values["address"] = values["area"]
+        values["forms_of_cooperation"] = values["jenis"]
+        values["agreement_number"] = values["pjbg"]
+        values["end_of_contract"] = values["masa_berlaku"]
+        values["end_contract_date"] = end_contract_date
+        records.append(values)
+
+    if not records:
+        raise ValueError("Tidak ada data customer pada Google Sheets.")
+    return records
 
 
 def _normalized_label(value):

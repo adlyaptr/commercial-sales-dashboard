@@ -45,8 +45,7 @@ try:
     from .db import initialize_database
     from .cooperation import (
         COOPERATION_FIELDS,
-        is_expired_customer_summary_header,
-        is_expired_customer_summary_title,
+        parse_cooperation_csv,
         parse_cooperation_workbook,
     )
     from .monthly_template_export import build_monthly_template_export
@@ -55,8 +54,7 @@ except ImportError:
     from db import initialize_database
     from cooperation import (
         COOPERATION_FIELDS,
-        is_expired_customer_summary_header,
-        is_expired_customer_summary_title,
+        parse_cooperation_csv,
         parse_cooperation_workbook,
     )
     from monthly_template_export import build_monthly_template_export
@@ -130,6 +128,14 @@ SALES_ORDER_SHEET_ID = os.getenv(
 ).strip()
 SALES_ORDER_SHEET_GID = os.getenv("SALES_ORDER_SHEET_GID", "694583576").strip()
 SALES_ORDER_CACHE_SECONDS = 300
+COOPERATION_SHEET_ID = os.getenv(
+    "COOPERATION_SHEET_ID",
+    SALES_ORDER_SHEET_ID,
+).strip()
+COOPERATION_SHEET_GID = os.getenv("COOPERATION_SHEET_GID", "1311492003").strip()
+COOPERATION_SHEET_CACHE_SECONDS = 300
+_cooperation_sheet_cache = {"expires_at": 0.0, "data": None}
+_cooperation_sheet_lock = threading.Lock()
 NOVEMBER_SUMMARY_OVERRIDE_MONTHS = frozenset({"2026-11"})
 NON_FOB_SUMMARY_MONTHS = frozenset({"2026-10", "2026-11"})
 _sales_order_cache = {"expires_at": 0.0, "data": None}
@@ -9344,46 +9350,26 @@ async def update_customer_status(customer_key: str, request: Request):
 @app.get("/api/cooperation/contracts")
 def list_cooperation_contracts(request: Request):
     require_login(request)
-    if is_admin(request):
-        select_columns = (
-            "id,sort_order,code,customer,address,mother_station,"
-            "forms_of_cooperation,agreement_number,volume_min_mmbtu,volume_max_mmbtu,"
-            "volume_min_sm3,volume_max_sm3,volume_min_nm3,volume_max_nm3,"
-            "price_usd_mmbtu,price_usd_m3,price_idr_m3,kurs,invoicing,"
-            "terms_of_payment,contract_signed,gas_in,end_of_contract,"
-            "end_contract_date,remarks,pic_customer,telephone"
-        )
-    else:
-        select_columns = (
-            "id,code,customer,agreement_number,end_of_contract,end_contract_date"
-        )
-    with db() as con:
-        rows = con.execute(
-            f"SELECT {select_columns} "
-            "FROM cooperation_contracts ORDER BY sort_order,id"
-        ).fetchall()
-    visible_rows = []
-    for row in rows:
-        contract = dict(row)
-        appendix_fields = (
-            contract.get("code"),
-            contract.get("customer"),
-            contract.get("address"),
-            contract.get("mother_station"),
-            contract.get("forms_of_cooperation"),
-        )
-        if (
-            is_expired_customer_summary_title(appendix_fields)
-            or is_expired_customer_summary_header(
-                contract.get("code"),
-                contract.get("customer"),
-            )
-        ):
-            break
-        visible_rows.append(contract)
+    spreadsheet_contracts = get_cooperation_spreadsheet_data()
     today = _business_today()
+    admin = is_admin(request)
     contracts = []
-    for contract in visible_rows:
+    for row in spreadsheet_contracts:
+        contract = dict(row)
+        if not admin:
+            contract = {
+                key: contract[key]
+                for key in (
+                    "id",
+                    "code",
+                    "customer",
+                    "volume_min_sm3",
+                    "volume_max_sm3",
+                    "agreement_number",
+                    "end_of_contract",
+                    "end_contract_date",
+                )
+            }
         end_date = contract["end_contract_date"]
         if isinstance(end_date, datetime):
             end_date = end_date.date()
@@ -9396,6 +9382,68 @@ def list_cooperation_contracts(request: Request):
         )
         contracts.append(contract)
     return contracts
+
+
+def fetch_public_cooperation_sheet():
+    sheet_url = (
+        f"https://docs.google.com/spreadsheets/d/{COOPERATION_SHEET_ID}"
+        f"/gviz/tq?tqx=out%3Acsv&gid={quote(COOPERATION_SHEET_GID, safe='')}"
+    )
+    request = URLRequest(
+        sheet_url,
+        headers={"User-Agent": "CommercialSalesDashboard/1.0"},
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            csv_bytes = response.read(5_000_001)
+    except (URLError, TimeoutError, OSError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Server tidak dapat membaca spreadsheet Daftar Kerja Sama. "
+                "Pastikan Google Sheets dapat dibaca oleh backend."
+            ),
+        ) from exc
+    if len(csv_bytes) > 5_000_000:
+        raise HTTPException(
+            status_code=502,
+            detail="Ukuran spreadsheet Daftar Kerja Sama melebihi batas 5 MB.",
+        )
+    try:
+        return csv_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Encoding spreadsheet Daftar Kerja Sama tidak valid.",
+        ) from exc
+
+
+def get_cooperation_spreadsheet_data():
+    now = time.monotonic()
+    cached = _cooperation_sheet_cache["data"]
+    if cached is not None and now < _cooperation_sheet_cache["expires_at"]:
+        return [record.copy() for record in cached]
+
+    with _cooperation_sheet_lock:
+        now = time.monotonic()
+        cached = _cooperation_sheet_cache["data"]
+        if cached is not None and now < _cooperation_sheet_cache["expires_at"]:
+            return [record.copy() for record in cached]
+
+        sheet_csv = fetch_public_cooperation_sheet()
+        try:
+            records = parse_cooperation_csv(sheet_csv)
+        except (csv.Error, ValueError) as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Data Google Sheets Daftar Kerja Sama tidak valid: {exc}",
+            ) from exc
+
+        _cooperation_sheet_cache["data"] = records
+        _cooperation_sheet_cache["expires_at"] = (
+            time.monotonic() + COOPERATION_SHEET_CACHE_SECONDS
+        )
+        return [record.copy() for record in records]
 
 
 @app.post("/api/cooperation/import")

@@ -27,6 +27,12 @@ Halaman Issue (`/issue`) hanya menampilkan data dari Google Sheets yang dikonfig
 
 Halaman ini tidak mengubah spreadsheet. Perubahan data dilakukan langsung di Google Sheets. Kolom yang digunakan meliputi Customer (PT), Customer PIC, Terjadinya keluhan, Jenis Keluhan, Root cause, Dampak keluhan, File Pendukung, Tindakan Segera, Update terakhir, Tindakan Corrective, Target Date, dan Status.
 
+## Daftar Kerja Sama dan Masa Berlaku
+
+Halaman Daftar Kerja Sama, termasuk ringkasan dan grafik Masa Berlaku, membaca tab dengan GID `1311492003` pada spreadsheet Volume CNG 2026 melalui ekspor CSV Google Sheets. Sumbernya dikonfigurasi dengan `COOPERATION_SHEET_ID` (default mengikuti `SALES_ORDER_SHEET_ID`) dan `COOPERATION_SHEET_GID` (default `1311492003`). Backend menyimpan cache selama lima menit; halaman yang tetap terbuka juga memuat ulang data setiap lima menit. Spreadsheet harus dapat dibaca oleh backend. Perubahan data dilakukan langsung pada spreadsheet, bukan melalui impor workbook lokal.
+
+Tabel menampilkan Nama Customer, Min Volume (sm3), Max Volume (sm3), dan Masa Berlaku. Ringkasan status, grafik, dan rincian masa berlaku berada pada halaman yang sama. `Masa Berlaku` menjadi tanggal akhir untuk status kontrak dan grafik kedaluwarsa.
+
 ## Prognosa Sales Order Harian
 
 Tabel Harian membaca rencana per customer dari tab `SO` pada spreadsheet Volume CNG 2026 (`SALES_ORDER_SHEET_ID` dan `SALES_ORDER_SHEET_GID`, default GID `694583576`). Sheet dibaca dari endpoint Google Visualization publik menggunakan nilai mentah agar pecahan angka tidak dibulatkan oleh format tampilan, lalu disegarkan setiap lima menit. Nama customer dicocokkan dengan master customer; nama dengan nilai SO yang belum cocok ditampilkan sebagai peringatan.
