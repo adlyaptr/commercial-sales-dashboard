@@ -160,7 +160,12 @@ class MonthlyExportTests(unittest.TestCase):
         )
         self.assertEqual(setu.cell(ksni_row, kimia_farma_column).value, 55)
         self.assertEqual(setu.cell(ksni_row, kimia_farma_column + 1).value, 60)
-        self.assertEqual(setu.max_column, 117)
+        self.assertEqual(setu.max_column, 96)
+        self.assertEqual(setu.cell(12, 94).value, "FOB SETU")
+        self.assertNotIn(
+            "TOTAL FOB",
+            {setu.cell(12, column).value for column in range(1, setu.max_column + 1)},
+        )
 
         blora = workbook["BLORA"]
         kanaka_column = next(

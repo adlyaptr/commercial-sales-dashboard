@@ -111,6 +111,11 @@ def _prepare_operator_sheet(sheet, operator, year, month, sales_by_day):
         for row in range(first_data_row, sheet.max_row + 1)
         if str(sheet.cell(row, 2).value or "").strip().casefold() == "total"
     )
+    if operator == "SETU" and sheet.max_column > 96:
+        for merged in list(sheet.merged_cells.ranges):
+            if merged.max_col >= 97:
+                sheet.unmerge_cells(str(merged))
+        sheet.delete_cols(97, sheet.max_column - 96)
     last_column = sheet.max_column
     template_day_row = next(
         row for row in range(first_data_row, grand_total_row)
