@@ -99,14 +99,7 @@ def _prepare_operator_sheet(sheet, operator, year, month, sales_by_day):
         for row in range(first_data_row, sheet.max_row + 1)
         if str(sheet.cell(row, 2).value or "").strip().casefold() == "total"
     )
-    last_column = 6 if operator == "OFF" else sheet.max_column
-    if operator == "OFF":
-        for merged in list(sheet.merged_cells.ranges):
-            if merged.min_row <= header_row + 1 and merged.max_row >= header_row:
-                sheet.unmerge_cells(str(merged))
-        for row in range(header_row, grand_total_row + 1):
-            for column in range(7, sheet.max_column + 1):
-                _clear_cell(sheet, row, column)
+    last_column = sheet.max_column
     template_day_row = next(
         row for row in range(first_data_row, grand_total_row)
         if isinstance(sheet.cell(row, 4).value, str)
@@ -523,11 +516,6 @@ def build_monthly_template_export(year, month, sales_rows, monthly_target):
     if not TEMPLATE_PATH.is_file():
         raise FileNotFoundError(f"Template ekspor tidak ditemukan: {TEMPLATE_PATH}")
     workbook = load_workbook(TEMPLATE_PATH)
-    off_sheet = workbook.copy_worksheet(workbook["SETU"])
-    off_sheet.title = "OFF"
-    blora_sheet = workbook["BLORA"]
-    workbook._sheets.remove(off_sheet)
-    workbook._sheets.insert(workbook._sheets.index(blora_sheet), off_sheet)
     month_start = date(year, month, 1)
     month_end = date(year, month, calendar.monthrange(year, month)[1])
     sales_by_day = {}
@@ -537,8 +525,11 @@ def build_monthly_template_export(year, month, sales_rows, monthly_target):
             report_day = date.fromisoformat(report_day)
         if not month_start <= report_day <= month_end:
             continue
+        customer_name = str(source_row["customer_name"])
+        if customer_name.strip().upper() == "KSN":
+            customer_name = "KSNI-M"
         sale = {
-            "customer": str(source_row["customer_name"]),
+            "customer": customer_name,
             "operator": str(source_row["operator"]).upper(),
             "so": float(source_row["so"] or 0),
             "actual": float(source_row["actual"] or 0),
@@ -548,7 +539,7 @@ def build_monthly_template_export(year, month, sales_rows, monthly_target):
 
     _write_summary(workbook["SUMMARY REPORT"], month, sales_by_day, monthly_target)
     _write_weekly_summary(workbook["Weekly Summary"], year, month, sales_by_day, monthly_target)
-    for operator in (*OPERATORS, "OFF"):
+    for operator in OPERATORS:
         sheet = workbook[operator]
         _prepare_operator_sheet(sheet, operator, year, month, sales_by_day)
 

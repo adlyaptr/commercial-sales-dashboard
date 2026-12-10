@@ -1267,6 +1267,69 @@ def apply_forecast_fob_overrides(rows, overrides, actual_imported_dates=()):
     return result
 
 
+def build_daily_dashboard_rows(
+    report_day,
+    sales_rows,
+    customer_rows,
+    sales_orders_by_date,
+    actual_imported_dates,
+    forecast_fob_overrides,
+):
+    report_date = report_day.isoformat()
+    day_sales_rows = []
+    for row in sales_rows:
+        row_date = row.get("report_date", report_day)
+        if isinstance(row_date, datetime):
+            row_date = row_date.date()
+        elif not isinstance(row_date, date):
+            row_date = date.fromisoformat(str(row_date)[:10])
+        if row_date == report_day:
+            day_sales_rows.append(dict(row, report_date=report_date))
+
+    confirmed_dates = (
+        {report_date} if report_date in actual_imported_dates else set()
+    )
+    rows, unmapped = overlay_sales_order_forecast(
+        day_sales_rows,
+        customer_rows,
+        sales_orders_by_date,
+        report_day,
+        report_day,
+        actual_imported_dates=confirmed_dates,
+        preserve_imported_so=True,
+        forecast_only_unimported_dates=True,
+    )
+    rows = apply_forecast_fob_overrides(
+        rows,
+        forecast_fob_overrides,
+        confirmed_dates,
+    )
+    off_rows = {
+        str(row["customer_key"])
+        for row in rows
+        if row.get("operator") == "OFF"
+    }
+    for customer in customer_rows:
+        if (
+            customer.get("off_from_date")
+            and effective_customer_operator(customer, report_day) == "OFF"
+            and str(customer["customer_key"]) not in off_rows
+        ):
+            rows.append({
+                "report_date": report_date,
+                "customer_name": customer["customer_name"],
+                "customer_key": customer["customer_key"],
+                "operator": "OFF",
+                "so": 0.0,
+                "actual": 0.0,
+                "actual_is_forecast": False,
+                "manual_fob": False,
+                "is_fob_customer": bool(customer.get("is_fob_customer", False)),
+                "diff": 0.0,
+            })
+    return rows, unmapped
+
+
 def detect_header(ws):
     aliases = {
         "date": {"tanggal", "date", "reportdate", "tanggalreport", "tgl"},
@@ -6967,49 +7030,22 @@ def export_monthly_report(request: Request, year: int, month: int):
         ).fetchone()
 
     actual_imported_dates = _confirmed_actual_import_dates(actual_import_rows)
-    export_rows, _ = overlay_sales_order_forecast(
-        sales_rows,
-        customer_rows,
-        get_sales_order_data(),
-        month_start,
-        month_end,
-        actual_imported_dates=actual_imported_dates,
-        preserve_imported_so=True,
-        summary_override_months=NOVEMBER_SUMMARY_OVERRIDE_MONTHS,
-    )
-    export_rows = apply_forecast_fob_overrides(
-        export_rows,
-        forecast_fob_overrides,
-        actual_imported_dates,
-    )
-    export_keys = {
-        (
-            row["report_date"].isoformat()
-            if isinstance(row["report_date"], date)
-            else str(row["report_date"])[:10],
-            str(row["customer_key"]),
-        )
-        for row in export_rows
-    }
+    sales_orders_by_date = get_sales_order_data()
+    export_rows = []
     for day_offset in range((month_end - month_start).days + 1):
         report_day = month_start + timedelta(days=day_offset)
-        for customer in customer_rows:
-            if effective_customer_operator(customer, report_day) != "OFF":
-                continue
-            key = (report_day.isoformat(), str(customer["customer_key"]))
-            if key in export_keys:
-                continue
-            export_rows.append({
-                "report_date": report_day,
-                "customer_name": customer["customer_name"],
-                "customer_key": customer["customer_key"],
-                "operator": "OFF",
-                "is_fob_customer": bool(customer.get("is_fob_customer")),
-                "manual_fob": False,
-                "so": 0.0,
-                "actual": 0.0,
-            })
-            export_keys.add(key)
+        day_rows, _ = build_daily_dashboard_rows(
+            report_day,
+            sales_rows,
+            customer_rows,
+            sales_orders_by_date,
+            actual_imported_dates,
+            forecast_fob_overrides,
+        )
+        export_rows.extend(
+            row for row in day_rows
+            if row["operator"] in OPERATORS
+        )
 
     workbook = build_monthly_template_export(
         year,
@@ -7093,43 +7129,14 @@ def dashboard(
         actual_imported_dates = _confirmed_actual_import_dates(
             [actual_import_row] if actual_import_row else []
         )
-        rows, sales_order_unmapped = overlay_sales_order_forecast(
-            [dict(row, report_date=report_date) for row in rows],
+        rows, sales_order_unmapped = build_daily_dashboard_rows(
+            selected_date,
+            rows,
             customer_rows,
             get_sales_order_data(),
-            selected_date,
-            selected_date,
-            actual_imported_dates=actual_imported_dates,
-            preserve_imported_so=True,
-            forecast_only_unimported_dates=True,
-        )
-        rows = apply_forecast_fob_overrides(
-            rows,
-            forecast_fob_overrides,
             actual_imported_dates,
+            forecast_fob_overrides,
         )
-        off_rows = {
-            str(row["customer_key"])
-            for row in rows
-            if row.get("operator") == "OFF"
-        }
-        for customer in customer_rows:
-            if (
-                customer.get("off_from_date")
-                and effective_customer_operator(customer, selected_date) == "OFF"
-                and str(customer["customer_key"]) not in off_rows
-            ):
-                rows.append({
-                    "customer_name": customer["customer_name"],
-                    "customer_key": customer["customer_key"],
-                    "operator": "OFF",
-                    "so": 0.0,
-                    "actual": 0.0,
-                    "actual_is_forecast": False,
-                    "manual_fob": False,
-                    "is_fob_customer": bool(customer.get("is_fob_customer", False)),
-                    "diff": 0.0,
-                })
         operator_data = {op: [] for op in (*OPERATORS, "OFF")}
         operator_totals = {
             op: {"so": 0.0, "actual": 0.0, "diff": 0.0, "customers": 0}

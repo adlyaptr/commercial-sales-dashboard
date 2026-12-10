@@ -1,7 +1,7 @@
 import asyncio
 import sys
 import unittest
-from datetime import date
+from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -63,7 +63,16 @@ class MemoryMonthlyExport:
                 },
             ])
         if "FROM daily_actual_imports" in statement:
-            return SimpleNamespace(fetchall=lambda: [])
+            return SimpleNamespace(fetchall=lambda: [
+                {
+                    "report_date": date(2026, 10, 5),
+                    "imported_at": datetime(2026, 10, 6),
+                },
+                {
+                    "report_date": date(2026, 10, 6),
+                    "imported_at": datetime(2026, 10, 7),
+                },
+            ])
         if statement.startswith("SELECT customer_key,customer_name,operator,off_from_date,is_fob_customer"):
             return SimpleNamespace(fetchall=lambda: [
                 {
@@ -103,7 +112,7 @@ class MonthlyExportTests(unittest.TestCase):
             [
                 {
                     "report_date": date(2026, 10, 5),
-                    "customer_name": "KSNI-M",
+                    "customer_name": "KSN",
                     "operator": "SETU",
                     "is_fob_customer": False,
                     "so": 321,
@@ -208,7 +217,6 @@ class MonthlyExportTests(unittest.TestCase):
                 "Weekly Summary",
                 "SETU",
                 "KHT",
-                "OFF",
                 "BLORA",
                 "WUNUT",
             ],
@@ -216,21 +224,21 @@ class MonthlyExportTests(unittest.TestCase):
 
         summary = workbook["SUMMARY REPORT"]
         self.assertEqual(summary["L6"].value, 1000)
-        self.assertEqual(summary["L12"].value, 340)
-        self.assertEqual(summary["L13"].value, 220)
+        self.assertEqual(summary["L12"].value, 300)
+        self.assertEqual(summary["L13"].value, 180)
         self.assertEqual(summary["L14"].value, 120)
-        self.assertEqual(summary["L17"].value, -660)
+        self.assertEqual(summary["L17"].value, -700)
         self.assertIsNone(summary["Q12"].value)
 
         weekly = workbook["Weekly Summary"]
         self.assertEqual(weekly["C1"].value, "RKAP Oktober 2026")
         self.assertEqual(weekly["D3"].value, 0)
         self.assertEqual(weekly["E3"].value, 0)
-        self.assertEqual(weekly["D4"].value, 350)
-        self.assertEqual(weekly["E4"].value, 340)
+        self.assertEqual(weekly["D4"].value, 300)
+        self.assertEqual(weekly["E4"].value, 300)
         self.assertEqual(weekly["C8"].value, 1000)
-        self.assertEqual(weekly["D8"].value, 350)
-        self.assertEqual(weekly["E8"].value, 340)
+        self.assertEqual(weekly["D8"].value, 300)
+        self.assertEqual(weekly["E8"].value, 300)
 
         setu = workbook["SETU"]
         customer_column = next(
@@ -248,19 +256,7 @@ class MonthlyExportTests(unittest.TestCase):
         self.assertEqual(workbook["KHT"]["G12"].value, "IP")
         self.assertEqual(workbook["BLORA"]["G12"].value, "PA")
         self.assertEqual(workbook["WUNUT"]["G7"].value, "DJARUM")
-        off = workbook["OFF"]
-        off_customer_column = next(
-            column
-            for column in range(1, off.max_column + 1)
-            if off.cell(12, column).value == "Customer OFF"
-        )
-        off_row = next(
-            row for row in range(14, off.max_row + 1)
-            if isinstance(off.cell(row, 2).value, date)
-            and off.cell(row, 2).value.date() == date(2026, 10, 6)
-        )
-        self.assertEqual(off.cell(off_row, off_customer_column).value, 50)
-        self.assertEqual(off.cell(off_row, off_customer_column + 1).value, 40)
+        self.assertNotIn("OFF", workbook.sheetnames)
         self.assertIn("attachment;", response.headers["content-disposition"])
         self.assertIn(".xlsx", response.headers["content-disposition"])
 
