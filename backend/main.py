@@ -9363,6 +9363,7 @@ def list_cooperation_contracts(request: Request):
                     "id",
                     "code",
                     "customer",
+                    "area",
                     "volume_min_sm3",
                     "volume_max_sm3",
                     "agreement_number",

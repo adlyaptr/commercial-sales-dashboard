@@ -4,6 +4,7 @@ import '../cooperation.css';
 
 const contractColumns = [
     { key: 'customer', label: 'Nama Customer' },
+    { key: 'area', label: 'Area' },
     { key: 'volume_min_sm3', label: 'Min Volume (sm3)' },
     { key: 'volume_max_sm3', label: 'Max Volume (sm3)' },
     { key: 'masa_berlaku', label: 'Masa Berlaku' },
@@ -25,12 +26,11 @@ const statusFilters = [
     { key: 'undated', label: 'Tanggal akhir kosong' },
 ];
 
-function MetricCard({ label, value, caption, tone }) {
+function MetricCard({ label, value, tone }) {
     return (
         <article className={`cooperation-metric ${tone || ''}`}>
             <span>{label}</span>
             <strong>{value}</strong>
-            <small>{caption}</small>
         </article>
     );
 }
@@ -41,7 +41,7 @@ function PageHeader({ eyebrow, title, description, children }) {
             <div>
                 <p className="cooperation-eyebrow">{eyebrow}</p>
                 <h1>{title}</h1>
-                <p>{description}</p>
+                {description && <p>{description}</p>}
             </div>
             {children}
         </header>
@@ -99,26 +99,24 @@ function CooperationList({ contracts, loading, error }) {
 
     return (
         <section className="cooperation-page">
+            {error && <div className="cooperation-error" role="alert">{error}</div>}
+            <section className="cooperation-metrics" aria-label="Ringkasan kerja sama">
+                <MetricCard label="TOTAL KONTRAK" value={customerCounts.all} tone="blue" />
+                <MetricCard label="AKTIF" value={counts.active} tone="green" />
+                <MetricCard label="SEGERA BERAKHIR" value={counts.soon} tone="orange" />
+                <MetricCard label="BERAKHIR" value={customerCounts.ended} tone="red" />
+            </section>
+
             <div className="cooperation-heading-grid">
                 <PageHeader
                     eyebrow="PEMANTAUAN KERJA SAMA"
                     title="Masa Berlaku"
-                    description="Tanggal akhir berupa bulan dan tahun dihitung sampai hari terakhir bulan tersebut."
                 />
                 <PageHeader
                     eyebrow="KERJA SAMA CUSTOMER"
                     title="Daftar Kerja Sama"
-                    description="Data disinkronkan otomatis dari Google Sheets Volume CNG 2026 setiap lima menit."
                 />
             </div>
-
-            {error && <div className="cooperation-error" role="alert">{error}</div>}
-            <section className="cooperation-metrics" aria-label="Ringkasan kerja sama">
-                <MetricCard label="TOTAL KONTRAK" value={customerCounts.all} caption="Customer unik" tone="blue" />
-                <MetricCard label="AKTIF" value={counts.active} caption="Tanggal akhir belum lewat" tone="green" />
-                <MetricCard label="SEGERA BERAKHIR" value={counts.soon} caption="Dalam 90 hari" tone="orange" />
-                <MetricCard label="BERAKHIR" value={customerCounts.ended} caption="Customer unik dengan kontrak berakhir" tone="red" />
-            </section>
 
             <div className="cooperation-content-grid">
                 <ExpiryDetails contracts={contracts} loading={loading} />

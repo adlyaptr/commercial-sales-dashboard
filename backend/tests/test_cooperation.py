@@ -313,6 +313,7 @@ class CooperationWorkbookTests(unittest.TestCase):
                 "id": 1,
                 "code": "C-1",
                 "customer": "Customer A",
+                "area": "JAWA BARAT",
                 "volume_min_sm3": "100.000",
                 "volume_max_sm3": "200.000",
                 "agreement_number": "AGR-1",
@@ -334,6 +335,7 @@ class CooperationWorkbookTests(unittest.TestCase):
                 "id",
                 "code",
                 "customer",
+                "area",
                 "volume_min_sm3",
                 "volume_max_sm3",
                 "agreement_number",
@@ -344,6 +346,7 @@ class CooperationWorkbookTests(unittest.TestCase):
             },
         )
         self.assertEqual(contracts[0]["days_remaining"], 364)
+        self.assertEqual(contracts[0]["area"], "JAWA BARAT")
         self.assertEqual(contracts[0]["volume_min_sm3"], "100.000")
         self.assertEqual(contracts[0]["volume_max_sm3"], "200.000")
 
