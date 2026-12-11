@@ -226,6 +226,8 @@ export default function OperatorTables({
                         rows={data.WUNUT ?? []}
                         onEditManualFob={onEditManualFob}
                         onDeleteManualFob={onDeleteManualFob}
+                        onEditForecastFob={onEditForecastFob}
+                        onDeleteForecastFob={onDeleteForecastFob}
                     />
                 </div>
             </section>
