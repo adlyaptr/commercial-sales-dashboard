@@ -4871,7 +4871,11 @@ async def update_manual_fob_sale(sale_id: int, request: Request):
             SELECT s.report_date,s.customer_key
             FROM sales s
             JOIN customers c ON c.customer_key=s.customer_key
-            WHERE s.id=%s AND c.is_fob_customer=TRUE
+            WHERE s.id=%s AND (
+                c.is_fob_customer=TRUE
+                OR c.customer_key LIKE 'manualfob-%%'
+                OR UPPER(c.customer_name) LIKE '%%FOB%%'
+            )
             """,
             (sale_id,),
         ).fetchone()
@@ -4935,7 +4939,11 @@ def delete_manual_fob_sale(sale_id: int, request: Request):
             SELECT s.customer_key
             FROM sales s
             JOIN customers c ON c.customer_key=s.customer_key
-            WHERE s.id=%s AND c.is_fob_customer=TRUE
+            WHERE s.id=%s AND (
+                c.is_fob_customer=TRUE
+                OR c.customer_key LIKE 'manualfob-%%'
+                OR UPPER(c.customer_name) LIKE '%%FOB%%'
+            )
             """,
             (sale_id,),
         ).fetchone()
@@ -7177,7 +7185,14 @@ def dashboard(
                 ),
                 "manual_fob": bool(r.get("manual_fob", False)),
                 "fob_customer": bool(r.get("is_fob_customer", False)),
-                "imported_fob": bool(r.get("is_fob_customer", False) and r.get("id") is not None),
+                "imported_fob": bool(
+                    r.get("id") is not None
+                    and (
+                        r.get("is_fob_customer", False)
+                        or "FOB" in str(r.get("customer_name", "")).upper()
+                        or str(r.get("customer_key", "")).startswith("manualfob-")
+                    )
+                ),
                 "diff": r["diff"],
             }
             if (customer_row["manual_fob"] or customer_row["imported_fob"]) and r.get("id") is not None:

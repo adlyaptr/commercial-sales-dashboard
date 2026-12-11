@@ -791,6 +791,39 @@ class DashboardApiTests(unittest.TestCase):
             }],
         )
 
+    def test_dashboard_exposes_actions_for_imported_fob_name_without_master_flag(self):
+        report_date = main._business_today()
+        customer = {
+            "customer_key": "wunut-fob-new",
+            "customer_name": "FOB KANAKA",
+            "operator": "WUNUT",
+            "is_fob_customer": False,
+        }
+        database = MemoryDashboard(
+            actual_imported=False,
+            sales_rows=[{
+                "report_date": report_date,
+                "customer_key": customer["customer_key"],
+                "customer_name": customer["customer_name"],
+                "operator": customer["operator"],
+                "so": 100,
+                "actual": 80,
+                "id": 7,
+                "source_file": "daily.xlsx",
+                "manual_fob": False,
+            }],
+            customer_rows=[customer],
+        )
+        with patch.object(main, "db", return_value=database):
+            result = main.dashboard(
+                FakeRequest(),
+                report_date=report_date.isoformat(),
+            )
+
+        row = result["operators"]["WUNUT"][0]
+        self.assertTrue(row["imported_fob"])
+        self.assertEqual(row["manual_fob_id"], 7)
+
     def test_dashboard_preserves_imported_so_and_actual_when_date_has_actuals(self):
         sales_orders = {
             "2026-10-14": [

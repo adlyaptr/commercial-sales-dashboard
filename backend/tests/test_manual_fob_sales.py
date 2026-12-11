@@ -79,7 +79,11 @@ class MemoryManualSales:
                 return SimpleNamespace(fetchone=lambda: None)
             if sale["source_file"] != "manual-fob":
                 customer = self.customers.get(sale["customer_key"])
-                if not customer or not customer["is_fob_customer"]:
+                if (
+                    not customer
+                    or not customer["is_fob_customer"]
+                    and "FOB" not in customer["customer"].upper()
+                ):
                     return SimpleNamespace(fetchone=lambda: None)
             return SimpleNamespace(fetchone=lambda: {
                 "report_date": sale["report_date"],
@@ -91,7 +95,11 @@ class MemoryManualSales:
             if not sale:
                 return SimpleNamespace(fetchone=lambda: None)
             customer = self.customers.get(sale["customer_key"])
-            if not customer or not customer["is_fob_customer"]:
+            if (
+                not customer
+                or not customer["is_fob_customer"]
+                and "FOB" not in customer["customer"].upper()
+            ):
                 return SimpleNamespace(fetchone=lambda: None)
             return SimpleNamespace(fetchone=lambda: {"customer_key": sale["customer_key"]})
 
@@ -250,6 +258,34 @@ class ManualFobSalesTests(unittest.TestCase):
         self.assertEqual(self.database.sales[1]["so"], 90)
         self.assertEqual(self.database.sales[1]["actual"], 75)
         self.assertEqual(self.database.customers[customer_key]["customer"], "FOB BLORA EDIT")
+        self.assertEqual(self.delete(1), {"ok": True})
+        self.assertNotIn(1, self.database.sales)
+
+    def test_update_and_delete_spreadsheet_fob_named_customer_without_flag(self):
+        customer_key = "wunut-fob-new"
+        self.database.customers[customer_key] = {
+            "customer": "FOB KANAKA",
+            "operator": "WUNUT",
+            "is_fob_customer": False,
+        }
+        self.database.sales[1] = {
+            "id": 1,
+            "report_date": "2026-12-07",
+            "customer_key": customer_key,
+            "so": 100,
+            "actual": 80,
+            "source_file": "12. 2026_12_Daily Sales.xlsx",
+        }
+
+        updated = self.update(1, {
+            "customer": "FOB KANAKA",
+            "operator": "WUNUT",
+            "so": 90,
+            "actual": 75,
+        })
+
+        self.assertEqual(updated["diff"], -15)
+        self.assertTrue(self.database.customers[customer_key]["is_fob_customer"])
         self.assertEqual(self.delete(1), {"ok": True})
         self.assertNotIn(1, self.database.sales)
 
