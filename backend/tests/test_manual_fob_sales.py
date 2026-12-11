@@ -75,8 +75,12 @@ class MemoryManualSales:
 
         if statement.startswith("SELECT s.report_date,s.customer_key"):
             sale = self.sales.get(parameters[0])
-            if not sale or sale["source_file"] != "manual-fob":
+            if not sale:
                 return SimpleNamespace(fetchone=lambda: None)
+            if sale["source_file"] != "manual-fob":
+                customer = self.customers.get(sale["customer_key"])
+                if not customer or not customer["is_fob_customer"]:
+                    return SimpleNamespace(fetchone=lambda: None)
             return SimpleNamespace(fetchone=lambda: {
                 "report_date": sale["report_date"],
                 "customer_key": sale["customer_key"],
@@ -84,7 +88,10 @@ class MemoryManualSales:
 
         if statement.startswith("SELECT s.customer_key"):
             sale = self.sales.get(parameters[0])
-            if not sale or sale["source_file"] != "manual-fob":
+            if not sale:
+                return SimpleNamespace(fetchone=lambda: None)
+            customer = self.customers.get(sale["customer_key"])
+            if not customer or not customer["is_fob_customer"]:
                 return SimpleNamespace(fetchone=lambda: None)
             return SimpleNamespace(fetchone=lambda: {"customer_key": sale["customer_key"]})
 
@@ -99,12 +106,29 @@ class MemoryManualSales:
             return SimpleNamespace(fetchone=lambda: {"id": match["id"]} if match else None)
 
         if statement.startswith("UPDATE sales SET"):
+            if "WHERE id=" in statement and len(parameters) == 4:
+                so, actual, imported_at, sale_id = parameters
+                self.sales[sale_id].update({
+                    "so": so,
+                    "actual": actual,
+                    "imported_at": imported_at,
+                })
+                return SimpleNamespace(rowcount=1)
             customer_key, so, actual, imported_at, sale_id = parameters
             self.sales[sale_id].update({
                 "customer_key": customer_key,
                 "so": so,
                 "actual": actual,
                 "imported_at": imported_at,
+            })
+            return SimpleNamespace(rowcount=1)
+
+        if statement.startswith("UPDATE customers SET customer_name="):
+            customer, operator, customer_key = parameters
+            self.customers[customer_key].update({
+                "customer": customer,
+                "operator": operator,
+                "is_fob_customer": True,
             })
             return SimpleNamespace(rowcount=1)
 
@@ -197,6 +221,37 @@ class ManualFobSalesTests(unittest.TestCase):
         ):
             with self.subTest(changes=changes), self.assertRaises(main.HTTPException):
                 self.save({**base, **changes})
+
+    def test_update_and_delete_imported_fob_sale(self):
+        customer_key = "spreadsheet-fob-blora"
+        self.database.customers[customer_key] = {
+            "customer": "FOB BLORA",
+            "operator": "BLORA",
+            "is_fob_customer": True,
+        }
+        self.database.sales[1] = {
+            "id": 1,
+            "report_date": "2026-12-07",
+            "customer_key": customer_key,
+            "so": 100,
+            "actual": 80,
+            "source_file": "12. 2026_12_Daily Sales.xlsx",
+        }
+
+        updated = self.update(1, {
+            "customer": "FOB BLORA EDIT",
+            "operator": "BLORA",
+            "so": 90,
+            "actual": 75,
+        })
+
+        self.assertEqual(updated["diff"], -15)
+        self.assertEqual(self.database.sales[1]["customer_key"], customer_key)
+        self.assertEqual(self.database.sales[1]["so"], 90)
+        self.assertEqual(self.database.sales[1]["actual"], 75)
+        self.assertEqual(self.database.customers[customer_key]["customer"], "FOB BLORA EDIT")
+        self.assertEqual(self.delete(1), {"ok": True})
+        self.assertNotIn(1, self.database.sales)
 
     def test_requires_login(self):
         with self.assertRaises(main.HTTPException) as error:

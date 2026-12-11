@@ -681,6 +681,24 @@ class ComplaintApiTests(unittest.TestCase):
             })))
         self.assertEqual(invalid.exception.status_code, 400)
 
+    def test_customer_mapping_api_saves_kanaka_fob_for_blora(self):
+        mappings_database = MemoryCustomerMappings()
+        payload = {
+            "mappings": [{
+                "customer": "KANAKA",
+                "operator": "FOB",
+                "region_operator": "BLORA",
+            }],
+        }
+        with patch.object(main, "db", return_value=mappings_database):
+            result = asyncio.run(main.save_customer_mappings(FakeRequest(payload)))
+
+        self.assertEqual(result, {"ok": True, "saved": 1})
+        self.assertEqual(
+            mappings_database.rows,
+            [("kanaka", "KANAKA", "BLORA", True)],
+        )
+
     def test_customer_status_api_saves_operator_and_effective_off_date(self):
         database = MemoryCustomerStatus()
         request = FakeRequest({
@@ -768,6 +786,7 @@ class DashboardApiTests(unittest.TestCase):
                 "actual_is_forecast_override": False,
                 "manual_fob": False,
                 "fob_customer": False,
+                "imported_fob": False,
                 "diff": 0.0,
             }],
         )

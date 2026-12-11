@@ -189,6 +189,35 @@ class SalesOrderForecastTests(unittest.TestCase):
         self.assertEqual(by_date[first_date]["actual"], 25)
         self.assertEqual(by_date[second_date]["customer_key"], canonical_key)
 
+    def test_canonical_fob_mapping_resolves_before_legacy_entries_on_other_operators(self):
+        report_date = main._business_today().isoformat()
+        customers = [
+            {
+                "customer_key": "kanaka",
+                "customer_name": "KANAKA",
+                "operator": "BLORA",
+                "is_fob_customer": True,
+            },
+            {
+                "customer_key": "manualfob-kht-kanaka",
+                "customer_name": "KANAKA",
+                "operator": "KHT",
+            },
+        ]
+
+        rows, unmapped = main.overlay_sales_order_forecast(
+            [],
+            customers,
+            {report_date: [{"customer": "KANAKA", "so": 1000}]},
+            date.fromisoformat(report_date),
+            date.fromisoformat(report_date),
+        )
+
+        self.assertEqual(unmapped, [])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["customer_key"], "kanaka")
+        self.assertEqual(rows[0]["operator"], "BLORA")
+
     def test_customer_off_date_preserves_kht_history_and_stops_future_forecast(self):
         customer = {
             "customer_key": "tomimoto",

@@ -1014,11 +1014,18 @@ def overlay_sales_order_forecast(
             return None
 
         name_key = norm(name)
-        exact_match = resolve_matches(customer_lookup.get(name_key, {}))
+        exact_matches = customer_lookup.get(name_key, {})
+        if name_key in exact_matches:
+            return exact_matches[name_key]
+        exact_match = resolve_matches(exact_matches)
         if exact_match:
             return exact_match
         base_name = re.sub(r"\s*\([^)]*\)\s*$", "", str(name)).strip()
-        return resolve_matches(customer_lookup.get(norm(base_name), {}))
+        base_key = norm(base_name)
+        base_matches = customer_lookup.get(base_key, {})
+        if base_key in base_matches:
+            return base_matches[base_key]
+        return resolve_matches(base_matches)
 
     enriched_by_key = {}
     dates_with_nonzero_actual = set()
@@ -4864,46 +4871,57 @@ async def update_manual_fob_sale(sale_id: int, request: Request):
             SELECT s.report_date,s.customer_key
             FROM sales s
             JOIN customers c ON c.customer_key=s.customer_key
-            WHERE s.id=%s AND s.source_file='manual-fob'
-              AND c.customer_key LIKE 'manualfob-%%'
+            WHERE s.id=%s AND c.is_fob_customer=TRUE
             """,
             (sale_id,),
         ).fetchone()
         if not sale:
-            raise HTTPException(status_code=404, detail="Data FOB manual tidak ditemukan.")
+            raise HTTPException(status_code=404, detail="Data FOB tidak ditemukan.")
 
         report_date = sale["report_date"]
         if isinstance(report_date, date):
             report_date = report_date.isoformat()
-        digest = hashlib.sha256(
-            f"{report_date}|{operator.lower()}|{customer.casefold()}".encode("utf-8")
-        ).hexdigest()
-        customer_key = f"manualfob-{operator.lower()}-{digest}"
+        existing_customer_key = str(sale["customer_key"])
+        if existing_customer_key.startswith("manualfob-"):
+            digest = hashlib.sha256(
+                f"{report_date}|{operator.lower()}|{customer.casefold()}".encode("utf-8")
+            ).hexdigest()
+            customer_key = f"manualfob-{operator.lower()}-{digest}"
 
-        duplicate = con.execute(
-            """
-            SELECT id FROM sales
-            WHERE report_date=%s AND customer_key=%s AND id<>%s
-            """,
-            (report_date, customer_key, sale_id),
-        ).fetchone()
-        if duplicate:
-            raise HTTPException(
-                status_code=409,
-                detail="Customer FOB tersebut sudah ada pada tanggal dan MS ini.",
+            duplicate = con.execute(
+                """
+                SELECT id FROM sales
+                WHERE report_date=%s AND customer_key=%s AND id<>%s
+                """,
+                (report_date, customer_key, sale_id),
+            ).fetchone()
+            if duplicate:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Customer FOB tersebut sudah ada pada tanggal dan MS ini.",
+                )
+
+            con.execute(
+                "INSERT INTO customers(customer_key,customer_name,operator,is_fob_customer) "
+                "VALUES(%s,%s,%s,TRUE) "
+                "ON DUPLICATE KEY UPDATE customer_name=VALUES(customer_name),"
+                "operator=VALUES(operator),is_fob_customer=TRUE",
+                (customer_key, customer, operator),
             )
-
-        con.execute(
-            "INSERT INTO customers(customer_key,customer_name,operator,is_fob_customer) "
-            "VALUES(%s,%s,%s,TRUE) "
-            "ON DUPLICATE KEY UPDATE customer_name=VALUES(customer_name),"
-            "operator=VALUES(operator),is_fob_customer=TRUE",
-            (customer_key, customer, operator),
-        )
-        con.execute(
-            "UPDATE sales SET customer_key=%s,so=%s,actual=%s,imported_at=%s WHERE id=%s",
-            (customer_key, so_value, actual_value, imported_at, sale_id),
-        )
+            con.execute(
+                "UPDATE sales SET customer_key=%s,so=%s,actual=%s,imported_at=%s WHERE id=%s",
+                (customer_key, so_value, actual_value, imported_at, sale_id),
+            )
+        else:
+            con.execute(
+                "UPDATE customers SET customer_name=%s,operator=%s,is_fob_customer=TRUE "
+                "WHERE customer_key=%s",
+                (customer, operator, existing_customer_key),
+            )
+            con.execute(
+                "UPDATE sales SET so=%s,actual=%s,imported_at=%s WHERE id=%s",
+                (so_value, actual_value, imported_at, sale_id),
+            )
 
     return {"ok": True, "diff": actual_value - so_value}
 
@@ -4917,13 +4935,12 @@ def delete_manual_fob_sale(sale_id: int, request: Request):
             SELECT s.customer_key
             FROM sales s
             JOIN customers c ON c.customer_key=s.customer_key
-            WHERE s.id=%s AND s.source_file='manual-fob'
-              AND c.customer_key LIKE 'manualfob-%%'
+            WHERE s.id=%s AND c.is_fob_customer=TRUE
             """,
             (sale_id,),
         ).fetchone()
         if not sale:
-            raise HTTPException(status_code=404, detail="Data FOB manual tidak ditemukan.")
+            raise HTTPException(status_code=404, detail="Data FOB tidak ditemukan.")
 
         con.execute("DELETE FROM sales WHERE id=%s", (sale_id,))
 
@@ -7160,9 +7177,10 @@ def dashboard(
                 ),
                 "manual_fob": bool(r.get("manual_fob", False)),
                 "fob_customer": bool(r.get("is_fob_customer", False)),
+                "imported_fob": bool(r.get("is_fob_customer", False) and r.get("id") is not None),
                 "diff": r["diff"],
             }
-            if customer_row["manual_fob"] and r.get("id") is not None:
+            if (customer_row["manual_fob"] or customer_row["imported_fob"]) and r.get("id") is not None:
                 customer_row["manual_fob_id"] = r["id"]
             operator_data[r["operator"]].append(customer_row)
 
@@ -9274,7 +9292,16 @@ async def save_customer_mappings(request: Request):
     for mapping in mappings:
         selected_operator = str(mapping.get("operator", "")).strip().upper()
         is_fob_customer = selected_operator == "FOB"
-        operator = mapping.get("region_operator") if is_fob_customer else selected_operator
+        operator = (
+            str(mapping.get("region_operator", "")).strip().upper()
+            if is_fob_customer
+            else selected_operator
+        )
+        if is_fob_customer and operator not in OPERATORS:
+            raise HTTPException(
+                status_code=400,
+                detail="Operator wilayah FOB wajib dipilih.",
+            )
         customer_key, customer, operator = normalize_customer_mapping(
             mapping.get("customer"),
             operator,
