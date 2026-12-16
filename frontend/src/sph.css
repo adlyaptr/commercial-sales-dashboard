@@ -1,12 +1,12 @@
 .sph-app {
-  --sph-ink: #173b27;
-  --sph-muted: #6b8171;
-  --sph-border: #dce8d8;
-  --sph-navy: #004025;
-  --sph-blue: #004025;
-  --sph-green: #107838;
-  --sph-green-bright: #1db233;
-  --sph-bg: #f5f8f1;
+  --sph-ink: var(--ink);
+  --sph-muted: var(--muted);
+  --sph-border: var(--line);
+  --sph-navy: var(--brand-deep);
+  --sph-blue: var(--brand-deep);
+  --sph-green: var(--brand-green);
+  --sph-green-bright: var(--brand-bright);
+  --sph-bg: var(--bg);
   min-height: 100vh;
   background: var(--sph-bg);
   color: var(--sph-ink);
@@ -260,16 +260,22 @@
   font-size: 14px;
   line-height: 1.55;
   background:
-    radial-gradient(ellipse at 8% 0%, rgb(16 120 56 / 10%), transparent 34rem),
-    radial-gradient(ellipse at 96% 8%, rgb(255 213 0 / 8%), transparent 32rem),
-    linear-gradient(135deg, #f8fbf2 0%, #eff7ed 54%, #fffdf0 100%);
+    radial-gradient(ellipse at 4% 0%, rgb(16 120 56 / 8%), transparent 34rem),
+    radial-gradient(ellipse at 96% 12%, rgb(255 213 0 / 8%), transparent 30rem),
+    linear-gradient(145deg, #f8fbf2 0%, #eff7ed 52%, #fffdf0 100%);
+  background-attachment: fixed;
 }
 
 .sph-topbar {
   min-height: 66px;
   border-bottom: 3px solid transparent;
   border-image: linear-gradient(90deg, #ffd500, #ffe523, #107838) 1;
-  background: linear-gradient(112deg, #004025 0%, #107838 100%);
+  background-image:
+    linear-gradient(105deg, rgb(0 64 37 / 94%) 0%, rgb(16 120 56 / 86%) 56%, rgb(0 64 37 / 70%) 100%),
+    url('./assets/login-background.webp');
+  background-position: center, center 44%;
+  background-size: 100% 100%, cover;
+  background-repeat: no-repeat;
   box-shadow: 0 6px 20px rgb(0 64 37 / 17%);
 }
 
