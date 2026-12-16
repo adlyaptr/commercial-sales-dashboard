@@ -60,11 +60,23 @@ button { cursor: pointer; }
   align-items: start;
   background: var(--bg);
 }
-.layout-shell.sidebar-hidden { grid-template-columns: minmax(0, 1fr); }
-.layout-shell.sidebar-hidden .sidebar { display: none; }
+.layout-shell.sidebar-hidden { grid-template-columns: 0 minmax(0, 1fr); }
 .app-shell {
   width: 100%; max-width: none; min-width: 0;
   margin: 0; padding: 9px 10px 16px;
+}
+.page-transition {
+  display: contents;
+}
+.page-transition > * {
+  animation: page-enter 380ms cubic-bezier(.16, 1, .3, 1) both;
+}
+@keyframes page-enter {
+  from { opacity: 0; filter: blur(2px); transform: translateY(12px) scale(.99); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-transition > * { animation: none; }
 }
 
 /* ===== SIDEBAR / NAVBAR ===== */
@@ -77,6 +89,25 @@ button { cursor: pointer; }
   background: linear-gradient(180deg, var(--brand-deep) 0%, #07552c 55%, #00331e 100%);
   color: #f5fff9; z-index: 100;
   box-shadow: 3px 0 16px rgb(3 39 31 / 12%);
+  isolation: isolate;
+}
+.sidebar::after {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: clamp(320px, 52vh, 460px);
+  background-image:
+    linear-gradient(180deg, var(--brand-deep) 0%, rgb(0 51 30 / 72%) 28%, rgb(0 51 30 / 24%) 100%),
+    url('./assets/login-background.webp');
+  background-position: center, center 58%;
+  background-size: 100% 100%, cover;
+  background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 62%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 62%, #000 78%, transparent 100%);
+  content: "";
+  pointer-events: none;
 }
 .side-brand {
   min-height: 70px; padding: 10px 12px;
@@ -5050,7 +5081,15 @@ body {
   gap: 8px;
   margin-top: auto;
   padding: 12px 8px;
-  border-top: 1px solid rgb(255 255 255 / 13%);
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  background: linear-gradient(
+    180deg,
+    rgb(0 49 34 / 0%) 0%,
+    rgb(0 49 34 / 82%) 52%,
+    rgb(7 85 52 / 94%) 100%
+  );
+  box-shadow: 0 -8px 20px rgb(0 0 0 / 8%);
+  backdrop-filter: blur(5px);
   color: #b7d9c9;
   font-size: 9px;
 }
@@ -5622,4 +5661,140 @@ body {
     animation: none;
     transition: none;
   }
+}
+
+.sidebar a.nav-link {
+  transition:
+    background .22s ease,
+    color .22s ease,
+    box-shadow .22s ease,
+    transform .22s cubic-bezier(.2, .75, .3, 1);
+}
+.sidebar a.nav-link:hover {
+  transform: translateX(3px);
+}
+.sidebar a.nav-link::before {
+  position: absolute;
+  inset: 8px auto 8px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand-yellow);
+  content: "";
+  opacity: 0;
+  transform: scaleY(.35);
+  transition: opacity .2s ease, transform .24s cubic-bezier(.2, .75, .3, 1);
+}
+.sidebar a.nav-link.active {
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+}
+.sidebar a.nav-link.active::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+.sidebar .nav-ico {
+  transition: transform .22s cubic-bezier(.2, .75, .3, 1);
+}
+.sidebar a.nav-link:hover .nav-ico {
+  transform: translateX(2px);
+}
+.sidebar .nav-sublink {
+  transition:
+    background .2s ease,
+    color .2s ease,
+    transform .2s ease;
+}
+.sidebar .nav-sublink:hover {
+  transform: translateX(3px);
+}
+.sidebar .nav-submenu:not(.collapsed) {
+  animation: submenu-enter 240ms cubic-bezier(.16, 1, .3, 1) both;
+  transform-origin: top;
+}
+.sidebar-toggle {
+  transition: background .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+.sidebar-toggle:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 9px rgb(0 0 0 / 14%);
+}
+.sidebar-overlay {
+  animation: sidebar-overlay-enter 200ms ease-out both;
+}
+@keyframes submenu-enter {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sidebar-overlay-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (min-width: 1025px) {
+  .layout-shell:not(.sidebar-hidden) > .sidebar {
+    animation: sidebar-enter 300ms cubic-bezier(.16, 1, .3, 1) both;
+  }
+}
+@media (max-width: 1024px) {
+  .layout-shell .sidebar {
+    transition: transform .32s cubic-bezier(.22, 1, .36, 1);
+  }
+}
+@keyframes sidebar-enter {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-transition > *,
+  .sidebar,
+  .sidebar-overlay,
+  .sidebar a.nav-link,
+  .sidebar .nav-ico,
+  .sidebar .nav-sublink,
+  .sidebar .nav-submenu:not(.collapsed),
+  .sidebar-toggle {
+    animation: none;
+    transition: none;
+  }
+}
+@media (min-width: 1025px) {
+  .layout-shell {
+    transition: grid-template-columns .34s cubic-bezier(.22, 1, .36, 1);
+  }
+  .layout-shell .sidebar {
+    min-width: 0;
+    transition:
+      width .34s cubic-bezier(.22, 1, .36, 1),
+      opacity .2s ease,
+      transform .28s cubic-bezier(.22, 1, .36, 1),
+      visibility 0s;
+  }
+  .layout-shell.sidebar-hidden .sidebar {
+    width: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-12px);
+    transition:
+      width .34s cubic-bezier(.22, 1, .36, 1),
+      opacity .2s ease,
+      transform .28s cubic-bezier(.22, 1, .36, 1),
+      visibility 0s linear .34s;
+    visibility: hidden;
+  }
+  .layout-shell:not(.sidebar-hidden) .sidebar {
+    visibility: visible;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout-shell,
+  .layout-shell .sidebar {
+    transition: none;
+  }
+}
+.topbar {
+  background-image:
+    linear-gradient(105deg, rgb(0 64 37 / 94%) 0%, rgb(16 120 56 / 86%) 56%, rgb(0 64 37 / 70%) 100%),
+    url('./assets/login-background.webp');
+  background-position: center, center 44%;
+  background-size: 100% 100%, cover;
+  background-repeat: no-repeat;
 }

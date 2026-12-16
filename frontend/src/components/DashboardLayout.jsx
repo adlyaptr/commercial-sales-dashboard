@@ -8,6 +8,7 @@ import {
 } from 'react-router-dom';
 import { api } from '../api';
 import logoImage from '../assets/reethau.png';
+import PageTransition from './PageTransition';
 
 const classForNav = ({ isActive }) =>
     `nav-link${isActive ? ' active' : ''}`;
@@ -1131,7 +1132,9 @@ export default function DashboardLayout({ user, onLogout }) {
                     </div>
                 )}
 
-                <Outlet context={outletContext} />
+                <PageTransition>
+                    <Outlet context={outletContext} />
+                </PageTransition>
 
             </main>
         </div>

@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import './app.css';
 import { api } from './api';
 import DashboardLayout from './components/DashboardLayout';
+import PageTransition from './components/PageTransition';
 import DailyPage from './pages/DailyPage';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
@@ -47,7 +48,9 @@ function SphAccess({ user, onLogout }) {
     }
     return (
         <Suspense fallback={<div className="app-loading">Memuat SPH CNG Reethau...</div>}>
-            <SphPage user={user} onLogout={onLogout} />
+            <PageTransition>
+                <SphPage user={user} onLogout={onLogout} />
+            </PageTransition>
         </Suspense>
     );
 }
@@ -75,7 +78,11 @@ function App() {
             <Routes>
                 <Route
                     path="/login"
-                    element={user ? <Navigate to={user.application === 'sph' ? '/sph' : '/beranda'} replace /> : <LoginPage onLogin={setUser} />}
+                    element={user ? <Navigate to={user.application === 'sph' ? '/sph' : '/beranda'} replace /> : (
+                        <PageTransition>
+                            <LoginPage onLogin={setUser} />
+                        </PageTransition>
+                    )}
                 />
                 <Route
                     path="/sph/*"
